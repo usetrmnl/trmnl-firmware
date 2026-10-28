@@ -13,6 +13,7 @@
 #ifdef BOARD_TRMNL_X
 #include <iqs323_task.h>
 #endif
+#include <pairing_runtime.h>
 #include <power.h>
 #include <wifi_network.h>
 
@@ -67,6 +68,10 @@ ApiDisplayInputs createApiHeaders() {
   inputs.refreshRate = refreshInterval.seconds();
   Log.info("%s [%d]: refresh rate: %d\r\n", __FILE__, __LINE__, inputs.refreshRate);
 
+  inputs.bleKey = pairingPersistentKey();
+  if (!inputs.bleKey.isEmpty()) {
+    inputs.bleSessionId = pairingIdentity().sessionId;
+  }
   inputs.macAddress = device_mac_address();
   WiFiStatus wifi = getWiFiStatus();
   inputs.rssi = wifi.rssi;
