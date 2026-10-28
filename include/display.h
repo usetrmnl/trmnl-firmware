@@ -41,6 +41,7 @@ enum MSG {
   IMAGE_DOWNLOAD_FAILED,
   PANEL_POWER_CHECKING,
   PANEL_POWER_RESULT,
+  PHONE_CONNECTED,
 };
 
 typedef struct theBrand {

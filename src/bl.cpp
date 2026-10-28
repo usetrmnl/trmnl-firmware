@@ -5,6 +5,7 @@
 #include <display.h>
 #include <display_session.h>
 #include <globals.h>
+#include <pairing_runtime.h>
 #include <request_handling.h>
 #include <setup_session.h>
 #include <sleep_session.h>
@@ -21,13 +22,13 @@ void frameInit(void);
 #endif
 
 // Fetches the screen from /api/display, shows it (or the error), then handles what the response asks for
-static void showScreen(bool should_show_error_now) {
+static void showScreen(bool should_show_error_now, bool bleSetup) {
   https_request_err_e request_result = downloadAndShow(battery_voltage);
   Log.info("%s [%d]: request result - %s\r\n", __FILE__, __LINE__, https_request_err_str(request_result));
   showImageTooBigIfNeeded(request_result);
   applyRetryPolicy(request_result, should_show_error_now); // may sleep
   submitStoredLogs();
-  showFriendlyIdIfUnregistered(request_result);
+  showFriendlyIdIfUnregistered(request_result, bleSetup);
   resetIfRequested(request_result);
   updateFirmwareIfDue();
   showRequestResult(request_result);
@@ -62,14 +63,15 @@ void bl_init(void) {
 
   wifiSessionConnect(wake.showErrorsNow);
   updateTimeSinceSleep();
+  const bool bleSetup = pairingUsesBle();
   ensureDeviceSetUp(); // may sleep
   submitStoredLogs();
   log_retry = true;
 
   // OTA checking, image checking and drawing
-  showScreen(wake.showErrorsNow);
+  showScreen(wake.showErrorsNow, bleSetup);
 #ifdef BOARD_TRMNL_X
-  touchbar_stay_awake([] { showScreen(true); });
+  touchbar_stay_awake([] { showScreen(true, false); });
 #endif
 
   // display go to sleep
