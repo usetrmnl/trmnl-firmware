@@ -227,6 +227,7 @@ public:
         uint16_t readChannelLTA(iqs323_channel_e channel);
 
         void force_I2C_communication(void);
+        void readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
         bool check_i2c_lockup(void);
 
 private:
@@ -234,7 +235,6 @@ private:
         uint8_t _deviceAddress;
 
         // Private Methods
-        void readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
         void writeRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
         bool getBit(uint8_t data, uint8_t bit_number);
         uint8_t setBit(uint8_t data, uint8_t bit_number);

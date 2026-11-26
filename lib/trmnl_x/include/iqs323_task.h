@@ -209,6 +209,10 @@ uint8_t iqs323_task_take_touch_starts(void);
  */
 bool iqs323_task_read_wake_stub_snapshot(touchbar_snapshot_t *out);
 
+// The chip's calibration as Diagnostics header members (RFC 8941): touch_chip="<hardware id> <product> <version>",
+// touch_status=<0x10>, touchN="<counts> <LTA> <ATI multipliers and dividers> <compensation>". Empty when not running.
+String iqs323_task_read_diagnostics(void);
+
 /**
  * @brief Switches between streaming mode (frequent RDY windows, for active
  * hold-tracking) and event mode (RDY only on real events, lower power).
