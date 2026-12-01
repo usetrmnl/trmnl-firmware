@@ -17,6 +17,7 @@
 
 #include "battery.h"
 #include "config.h"
+#include "displayed_image.h"
 #include "messages.h"
 #ifdef PARALLEL_EPD
 FASTEPD bbep;
@@ -30,6 +31,10 @@ BBEPAPER bbep;
 #include "esp_sleep.h"
 
 // clang-format off
+// Slow X boards reach panel power good in up to ~54 s (60 s staging test, 11-29); the server can override it
+static const uint32_t POWER_GOOD_TIMEOUT_DEFAULT_MS = 60000;
+static const uint32_t POWER_GOOD_WAIT_STEP_MS = 2; // one FastEPD wait step on the X: I2C read + 1 ms delay
+
 const uint8_t u8_graytable[] = {
 /* 0 */  0, 0, 0, 0, 0, 0, 1, 1, 1, 
 /* 1 */  0, 0, 1, 1, 1, 2, 2, 1, 1, 
@@ -191,6 +196,9 @@ void display_init(void) {
   bbep.setPanelSize(BBEP_DISPLAY_ED103TC2);
 #else // normal parallel eink devices
   bbep.initPanel(pDevice->iBoardType);
+#ifdef BOARD_TRMNL_X
+  bbep.setPowerTimeout(POWER_GOOD_TIMEOUT_DEFAULT_MS / POWER_GOOD_WAIT_STEP_MS);
+#endif
   if (pDevice->iPanelSize != BB_PANEL_NONE) {
     bbep.setPanelSize(pDevice->iPanelSize);
   }
@@ -456,6 +464,9 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
 }
 #else
 // Pushes the drawn image to the panel with the right clearing passes
+// Power good came after 33 ms on our desk TRMNL X
+static const uint32_t SLOW_POWER_ON_MS = 200;
+
 static void refresh_fastepd(bool bSkipClear) {
   {
     int rc = bbep.setCustomMatrix(u8_graytable, sizeof(u8_graytable));
@@ -474,8 +485,15 @@ static void refresh_fastepd(bool bSkipClear) {
                      : ((iUpdateCount & 7) == 0 || (iTempProfile > 0)) ? CLEAR_SLOW
                                                                        : CLEAR_FAST;
     Log_info("fullUpdate clear mode = %d\n", iClearMode);
-    rc = bbep.fullUpdate(iClearMode, false);
+    uint32_t power_on_start_ms = millis();
+    rc = bbep.einkPower(1);
+    uint32_t power_on_ms = millis() - power_on_start_ms;
+    if (rc != BBEP_SUCCESS || power_on_ms > SLOW_POWER_ON_MS) {
+      Log_info("einkPower rc %d in %" PRIu32 " ms", rc, power_on_ms);
+    }
+    if (rc == BBEP_SUCCESS) rc = bbep.fullUpdate(iClearMode, false);
     if (rc != BBEP_SUCCESS) {
+      DisplayedImage::fail(); // redraw on the next wake
       Log_error("FastEPD reported error %d; potentially a hardware fault", rc);
     }
     //   }
@@ -505,6 +523,10 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
     return;
   }
 #else
+#ifdef BOARD_TRMNL_X // the other FastEPD boards pin a FastEPD without setPowerTimeout
+  uint32_t power_good_timeout_ms = apiDisplayResult.received ? apiDisplayResult.response.power_good_timeout : 0;
+  if (power_good_timeout_ms > 0) bbep.setPowerTimeout(power_good_timeout_ms / POWER_GOOD_WAIT_STEP_MS);
+#endif
   refresh_fastepd(bSkipClear);
 #endif
   iUpdateCount++;
