@@ -43,8 +43,7 @@ RSpec.describe "TRMNL X touch bar: ship check", env: "TRMNL_X" do
     boot_to_portal do |s|
       c = s.status["console_total"]
       s.touch("center", ms: 1000)
-      t0 = s.status["sim_time_s"]
-      sleep 0.2 while s.status["sim_time_s"] < t0 + 3
+      s.pass(3)
       expect(s.console(c).join("\n")).not_to match(/ship check/)
       expect(s.status["portal_url"]).not_to be_nil
     end

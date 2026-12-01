@@ -100,7 +100,7 @@ RSpec.describe "TRMNL X touch bar: lock", env: "TRMNL_X" do
         c = s.status["console_total"]
         t0 = s.status["sim_time_s"]
         s.touch("right", ms: 6000)
-        sleep 0.2 while s.status["sim_time_s"] < t0 + 7
+        s.pass(t0 + 7 - s.status["sim_time_s"])
         s.wait(state: "deep_sleep", timeout: 15, settle_ms: 500)
         expect(s.console(c).join("\n")).not_to match(/asking to unlock/)
         expect(dev.mock.requests).to be_empty

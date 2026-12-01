@@ -330,7 +330,9 @@ module TrmnlSim
     # Block until all conditions hold: console (a Regexp or regex string, searched from `since`,
     # default `cursor`), state ("running", "deep_sleep", "light_sleep", "halted", ...),
     # min_refreshes, min_boots, display_idle, wifi_connected, portal (captive portal up),
-    # settle_ms. Returns the answer: {"status" => ..., "line" => {"i", "text"}}.
+    # sim_time_s (virtual time has got there), settle_ms. Returns the answer:
+    # {"status" => ..., "line" => {"i", "text"}}. While it waits, turbo also runs a device ahead
+    # that is in its setup portal (about 50 times faster than the clock).
     def wait(timeout: 60, **cond)
       if cond.key?(:console)
         cond[:console] = cond[:console].source if cond[:console].is_a?(Regexp)
@@ -345,6 +347,19 @@ module TrmnlSim
       line = out["line"]
       self.cursor = line["i"] + 1 if line.is_a?(Hash)
       out
+    end
+
+    # Let `seconds` of virtual time pass, as fast as turbo runs them (not at all if the
+    # simulator is paused or halted). Returns the status.
+    def pass(seconds, timeout: 60)
+      target = status["sim_time_s"] + seconds
+      st = wait(sim_time_s: target, timeout:)["status"]
+      # (a simulator up to 0.7.0 doesn't know the condition and answers at once)
+      poll_until(timeout, "virtual time did not pass (is the simulator paused?)") do
+        st = status if st["sim_time_s"] < target
+        st["sim_time_s"] >= target
+      end
+      st
     end
 
     # The first console line from `cursor` on matching `regex`.
@@ -433,7 +448,10 @@ module TrmnlSim
       deadline = monotonic + timeout
       loop do
         code, data = portal_request("/scan")
-        next sleep(0.5) if code == 202 && monotonic <= deadline
+        if code == 202 && monotonic <= deadline
+          pass(0.5) # as the page waits before it asks again
+          next
+        end
         raise Error, "/scan -> #{code}" unless code == 200
 
         return JSON.parse(data)
