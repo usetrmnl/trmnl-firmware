@@ -54,6 +54,13 @@ typedef struct theBrand {
  */
 void display_init(void);
 
+#ifdef BOARD_TRMNL_X
+/**
+ * @brief Sets how long FastEPD waits for panel power good; 0 = the firmware default (60 s)
+ */
+void display_set_power_good_timeout_ms(uint32_t ms);
+#endif
+
 /**
  * @brief Function to reset the display
  * @param none
