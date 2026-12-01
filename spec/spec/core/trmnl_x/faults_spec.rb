@@ -104,9 +104,8 @@ RSpec.describe "Faults on the TRMNL X", env: "TRMNL_X" do
     end
 
     it "waits the long default for panel power good before it gives up" do
-      # 30,000 FastEPD wait steps: 1 ms each in the simulator, ~2 ms (60 s) on a real X
       dev.boot(faults: { panel_busy_stuck: true }) do |s|
-        s.wait(console: /einkPower rc 7 in 30\d{3} ms/, timeout: 120)
+        s.wait(console: /einkPower rc 7 in 60\d{3} ms/, timeout: 150)
       end
     end
 

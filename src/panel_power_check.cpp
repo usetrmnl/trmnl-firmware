@@ -9,7 +9,7 @@
 #include "logo_small.h"
 
 static const int TRIES = 30;
-// FastEPD's own default (500 wait steps). Healthy units in staging never took over 991 ms.
+// Healthy units in staging never took over 991 ms
 static const int LIMIT_MS = 1000;
 // So a slow unit (1 to 20 s) still draws the check's screens
 static const int SCREEN_MS = 30000;

@@ -34,11 +34,10 @@ BBEPAPER bbep;
 // clang-format off
 // Slow X boards reach panel power good in up to ~54 s (60 s staging test, 11-29); the server can override it
 static const uint32_t POWER_GOOD_TIMEOUT_DEFAULT_MS = 60000;
-static const uint32_t POWER_GOOD_WAIT_STEP_MS = 2; // one FastEPD wait step on the X: I2C read + 1 ms delay
 
 #ifdef BOARD_TRMNL_X
 void display_set_power_good_timeout_ms(uint32_t ms) {
-  bbep.setPowerTimeout((ms ? ms : POWER_GOOD_TIMEOUT_DEFAULT_MS) / POWER_GOOD_WAIT_STEP_MS);
+  bbep.setPowerTimeout(ms ? ms : POWER_GOOD_TIMEOUT_DEFAULT_MS);
 }
 #endif
 
