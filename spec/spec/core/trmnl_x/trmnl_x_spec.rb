@@ -194,7 +194,8 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
         s.wait(state: "deep_sleep", timeout: 120, settle_ms: 300)
         no_draw = m.next_request("/api/display", timeout: 120) { s.wake }
         s.wait(state: "deep_sleep", timeout: 120)
-        expect([after_draw.headers["Diagnostics"], no_draw.headers["Diagnostics"]]).to match([/\Apanel_power_ms=\d+\z/, nil])
+        diagnostics = [after_draw, no_draw].map { |req| req.headers["Diagnostics"] }
+        expect(diagnostics).to match([/\Apanel_power_ms=\d+\z/, nil])
       end
     end
   end
