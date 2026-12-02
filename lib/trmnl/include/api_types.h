@@ -81,6 +81,7 @@ struct ApiDisplayInputs {
   bool imageCached;
   int prevWakeTime;
   String resetReason; // esp_reset_reason_t name of this boot, e.g. ESP_RST_PANIC
+  String diagnostics; // readings under test, as an RFC 8941 dictionary; empty = header omitted
 };
 
 using ApiSetupInputs = ApiDisplayInputs;
