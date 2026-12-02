@@ -528,6 +528,7 @@ static void refresh_fastepd(bool bSkipClear) {
     uint32_t power_on_start_ms = millis();
     rc = bbep.einkPower(1);
     uint32_t power_on_ms = millis() - power_on_start_ms;
+    last_panel_power_on_ms = power_on_ms;
     if (rc != BBEP_SUCCESS || power_on_ms > SLOW_POWER_ON_MS) {
       Log_error("einkPower rc %d in %" PRIu32 " ms", rc, power_on_ms); // error level, so it is uploaded
     }

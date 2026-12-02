@@ -492,6 +492,7 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   // and the OTA check.
   apiDisplayResult = fetchApiDisplay(apiDisplayInputs);
   if (apiDisplayResult.error != HTTPS_NO_ERR) return apiDisplayResult.error;
+  last_panel_power_on_ms = 0; // the server has it; a wake that does not draw must not send it again
 
   https_request_err_e result = handleApiDisplayResponse(apiDisplayResult.response);
   if (apiDisplayResult.response.filename.startsWith("screen_wiper")) {
