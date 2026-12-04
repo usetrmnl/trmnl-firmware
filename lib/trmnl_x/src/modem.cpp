@@ -30,9 +30,14 @@ Modem::Modem(uint32_t baudRate) : ModemSerial(0) {
   delay(100);
 
   // Verify modem is alive at the initial baud rate
-  while (ModemSerial.available()) ModemSerial.read();
-  sendCommand("AT");
-  if (waitForResponse("OK", 5000).isEmpty()) {
+  // The modem needs about a second to boot after a reset, and drops commands sent before then.
+  bool answered = false;
+  for (unsigned long deadline = millis() + 5000; !answered && millis() < deadline;) {
+    while (ModemSerial.available()) ModemSerial.read();
+    sendCommand("AT");
+    answered = !waitForResponse("OK", 300).isEmpty();
+  }
+  if (!answered) {
     Log_info_serial("[MODEM] no response to AT — skipping baud upgrade");
     return;
   }
