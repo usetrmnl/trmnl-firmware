@@ -211,6 +211,18 @@ void test_display_headers_wifi_band_omitted_when_empty(void) {
   TEST_ASSERT_FALSE(has(headers, "WiFi-Band"));
 }
 
+void test_display_headers_diagnostics_present_when_set(void) {
+  auto inputs = makeDisplayInputs();
+  inputs.diagnostics = "panel_power_ms=33";
+  auto headers = buildDisplayHeaders(inputs);
+  TEST_ASSERT_EQUAL_STRING("panel_power_ms=33", valueOf(headers, "Diagnostics").c_str());
+}
+
+void test_display_headers_diagnostics_omitted_when_empty(void) {
+  auto headers = buildDisplayHeaders(makeDisplayInputs());
+  TEST_ASSERT_FALSE(has(headers, "Diagnostics"));
+}
+
 // --- buildImageHeaders -----------------------------------------------------
 
 // The image request carries only auth headers (ID + Access-Token), shared by
@@ -279,6 +291,8 @@ void process() {
   RUN_TEST(test_display_headers_wifi_band_2_4);
   RUN_TEST(test_display_headers_wifi_band_5);
   RUN_TEST(test_display_headers_wifi_band_omitted_when_empty);
+  RUN_TEST(test_display_headers_diagnostics_present_when_set);
+  RUN_TEST(test_display_headers_diagnostics_omitted_when_empty);
   RUN_TEST(test_image_headers_names_order_and_values);
   RUN_TEST(test_format_headers_newline_separated_no_trailing_newline);
   RUN_TEST(test_format_headers_empty_list_is_empty_string);

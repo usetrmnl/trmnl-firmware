@@ -14,7 +14,7 @@ require "tmpdir"
 # be invalidated by hand. Entries live in tmp/spec-cache/ (gitignored; delete it to start over), and
 # only the newest few per fixture are kept.
 #
-# NO_CACHE=1 builds everything from scratch, as CI does. An entry keeps the coverage of the
+# NO_CACHE=1 builds everything from scratch (once per process). An entry keeps the coverage of the
 # setup flow that made it, for the runs that use it (CoverageReport).
 # Parallel workers that need the same missing entry build it once: the others wait for it.
 module SetupCache
@@ -34,6 +34,7 @@ module SetupCache
   ].sort.freeze
 
   @hashes = {}
+  @entries = {}
 
   module_function
 
@@ -51,18 +52,27 @@ module SetupCache
   # The directory the block filled for these inputs, and the hash it returned (kept as JSON, so
   # with string keys). Built now unless cached. The directory is shared with other runs and
   # workers: copy files out of it before changing them.
-  def entry(name, inputs)
-    unless ENABLED
-      dir = Dir.mktmpdir("trmnl-#{name}-")
-      at_exit { FileUtils.rm_rf(dir) }
-      made = build(dir) { yield(dir) }
-      CoverageReport.adopt(name, File.join(dir, "coverage"))
-      return [dir, JSON.parse(JSON.generate(made))]
-    end
-
+  def entry(name, inputs, &)
     inputs = { name:, format: FORMAT, sim: sim_id, sim_extra_args: ENV.fetch("SIM_EXTRA_ARGS", ""),
                support: SUPPORT_FILES.map { file_hash(_1) } }.merge(inputs)
     key = Digest::SHA256.hexdigest(JSON.generate(sort_keys(inputs)))[0, 20]
+    # Once per process: an example group's fixtures ask again for every example a parallel
+    # worker takes from it (WorkQueue).
+    @entries["#{name}-#{key}"] ||= ENABLED ? cached(name, key, &) : uncached(name, &)
+  end
+
+  # NO_CACHE: made by this process, for as long as it runs.
+  def uncached(name)
+    dir = Dir.mktmpdir("trmnl-#{name}-")
+    at_exit { FileUtils.rm_rf(dir) }
+    made = build(dir) { yield(dir) }
+    CoverageReport.adopt(name, File.join(dir, "coverage"))
+    [dir, JSON.parse(JSON.generate(made))]
+  end
+
+  # The cache's entry, made now (by this process or the one that got there first) unless it is
+  # there.
+  def cached(name, key)
     FileUtils.mkdir_p(DIR)
     dir = File.join(DIR, "#{name}-#{key}")
     meta = File.open("#{dir}.lock", File::CREAT | File::WRONLY) do |lock|
@@ -83,7 +93,7 @@ module SetupCache
         raise
       end
     end
-    prune(name)
+    prune(name, dir)
     CoverageReport.adopt(name, File.join(dir, "coverage"))
     [dir, meta]
   end
@@ -99,20 +109,30 @@ module SetupCache
     end
   end
 
-  # Keep the KEEP most recently used entries of `name`. Other workers prune too: an entry can
-  # vanish between listing it and looking at it.
-  def prune(name)
-    entries = Dir[File.join(DIR, "#{name}-*")].filter_map do |p|
-      next unless File.basename(p).count("-") == name.count("-") + 1
+  # Keep the KEEP most recently used entries of `name`, `current` among them. One worker at a
+  # time, and an entry leaves the cache's names before it is deleted: deleting its files makes
+  # it the most recently changed, and a worker listing the entries meanwhile would drop a newer
+  # one in its place (the one in use, with enough of them at it).
+  def prune(name, current)
+    File.open(File.join(DIR, ".prune.lock"), File::CREAT | File::WRONLY) do |lock|
+      next unless lock.flock(File::LOCK_EX | File::LOCK_NB) # another worker is pruning
 
-      stat = File.stat(p)
-      [p, stat.mtime] if stat.directory?
-    rescue Errno::ENOENT
-      nil
-    end
-    entries.sort_by { |_, mtime| -mtime.to_f }.drop(KEEP).map(&:first).each do |old|
-      FileUtils.rm_rf(old)
-      FileUtils.rm_f("#{old}.lock")
+      entries = Dir[File.join(DIR, "#{name}-*")].filter_map do |p|
+        next if p == current || File.basename(p).count("-") != name.count("-") + 1
+
+        stat = File.stat(p)
+        [p, stat.mtime] if stat.directory?
+      rescue Errno::ENOENT
+        nil # another run's worker pruned it
+      end
+      entries.sort_by { |_, mtime| -mtime.to_f }.drop(KEEP - 1).map(&:first).each do |old|
+        trash = File.join(DIR, ".pruned-#{File.basename(old)}-#{Process.pid}")
+        File.rename(old, trash)
+        FileUtils.rm_rf(trash)
+        FileUtils.rm_f("#{old}.lock")
+      rescue Errno::ENOENT
+        nil
+      end
     end
   end
 end

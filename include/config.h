@@ -29,6 +29,7 @@
 #define PREFERENCES_FRIENDLY_ID_DEFAULT      ""
 #define PREFERENCES_HOSTNAME                 "hostname"
 #define PREFERENCES_TEMP_PROFILE             "temp_profile"
+#define PREFERENCES_MISSING_CLOCK_FIX        "clock_fix"
 #define PREFERENCES_LOG_KEY                  "log_"
 #define PREFERENCES_LOG_BUFFER_HEAD_KEY      "log_head"
 #define PREFERENCES_LOG_ID_KEY               "log_id"
@@ -138,7 +139,7 @@
 
 // Battery measurement types
 // BATT_NONE = use fake voltage
-enum { BATT_NONE = 0, BATT_ADC, BATT_BQ27220, BATT_BQ27427, BATT_AXP2101 };
+enum { BATT_NONE = 0, BATT_ADC, BATT_BQ27220, BATT_BQ27427, BATT_AXP2101, BATT_BQ27426 };
 
 #ifdef PARALLEL_EPD
 // TRMNL Device structure (slightly different for parallel eink panels)

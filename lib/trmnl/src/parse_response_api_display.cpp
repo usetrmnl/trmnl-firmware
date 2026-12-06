@@ -23,6 +23,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
         .firmware_url = "",
         .refresh_rate = 0,
         .temp_profile = 0,
+        .missing_clock_fix = false,
         .reset_firmware = false,
         .special_function = SF_NONE,
         .action = "",
@@ -52,8 +53,10 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .firmware_url = doc["firmware_url"] | "",
       .refresh_rate = doc["refresh_rate"],
       .temp_profile = u32TP,
+      .missing_clock_fix = doc["missing_clock_fix"] | false,
       .reset_firmware = doc["reset_firmware"],
       .special_function = parseSpecialFunction(special_function_str),
       .action = doc["action"] | "",
-      .verbose_logging = doc["verbose_logging"] | ""};
+      .verbose_logging = doc["verbose_logging"] | "",
+      .power_good_timeout = doc["power_good_timeout"] | 0u};
 }

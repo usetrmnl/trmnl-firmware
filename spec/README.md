@@ -33,11 +33,10 @@ rake check                      # rubocop, and every spec loads for every device
 
 ```sh
 # parallel processes:
-ENVS="trmnl:full trmnl_x" rake spec                   # rake sim:build, then parallel_rspec
-rake "spec[-n 4 spec/core]"                           # arguments pass through to parallel_rspec
-
-bundle exec parallel_rspec                            # a process per CPU
-ENVS="xteink_x4:full" bundle exec parallel_rspec      # everything for one device
+ENVS="trmnl:full trmnl_x" rake spec                   # rake sim:build, then a worker per CPU
+rake "spec[-n 4 spec/core]"                           # four workers; rspec's arguments pass through
+rake "spec[-e jpeg]"                                  # (paths, path:line, -e ...)
+ENVS="xteink_x4:full" rake spec                       # everything for one device
 
 # one process:
 bundle exec rspec                                     # default ENVS
@@ -56,6 +55,13 @@ it too, and `:smoke` only its `:smoke` examples. The default is
 `trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr`. Unlisted devices and missing builds
 are skipped (missing builds fail under CI).
 
+`rake spec` runs the same `rspec` in every worker, and they share the examples out between
+them as they go ([work_queue.rb](spec/support/work_queue.rb)): each example runs in the first
+worker to get to it, the slowest of the last run first (`tmp/spec-runtimes.json`), so all
+workers are busy until the run ends. `SHARD=1/2` (and `2/2`) runs every second example, to
+split a run across machines as CI does. `bundle exec parallel_rspec` still works: it hands out
+whole spec files, so it takes as long as its slowest pile.
+
 Specs live in [spec/general](spec/general) (every device, by area),
 [spec/core](spec/core) and [spec/byod](spec/byod). Onboarded devices are cached in
 `tmp/spec-cache/`, keyed by firmware, simulator and support code, so the first run after a
@@ -71,7 +77,8 @@ change is slower. Every simulator's log and final screen are saved in `out/artif
 | `SIM_REPO` | trmnl-sim checkout (default `../trmnl-sim` next to the firmware checkout) |
 | `SIM_BIN` | Simulator binary (default: the checkout's `target/release/trmnl-sim`) |
 | `SLOW=1` | Also run examples marked `slow:` |
-| `NO_CACHE=1` | Run every setup flow in full, as CI does |
+| `NO_CACHE=1` | Run every setup flow in full (once per process) instead of taking it from `tmp/spec-cache/` |
+| `SHARD=i/n` | With `rake spec`: only every nth example, starting at the ith (one machine's share of n) |
 | `REALTIME=1` | Run without turbo |
 | `SIM_EXTRA_ARGS` | More simulator options, e.g. `--no-hle-lcd` to run the IDF display driver |
 | `UPDATE_GOLDEN=1` | Rewrite golden screenshots |

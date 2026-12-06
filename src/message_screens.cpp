@@ -35,6 +35,17 @@ static void draw_modem_flashing_message(void) {
   draw_centered_line(string1, 430);
 }
 
+static void draw_panel_power_checking_message(void) {
+  draw_centered_line("Checking panel power...", 430);
+  draw_centered_line("This takes about 1 minute.", 500);
+  draw_centered_line("Still here after 3 minutes: the unit FAILED.", 570);
+}
+
+static void draw_panel_power_result_message(const char *message_text) {
+  draw_centered_line("Panel power check", 430);
+  if (message_text) draw_centered_line(message_text, 500);
+}
+
 static void draw_modem_flash_failed_message(const char *message_text) {
   const char string1[] = "Failed to flash modem firmware.";
   draw_centered_line(string1, 430);
@@ -75,7 +86,7 @@ static void draw_wifi_failed_message(void) {
   String string0 = "TRMNL firmware ";
   string0 += Messages::firmware_version();
 #ifdef __BB_EPAPER__
-  bbep.setCursor(40, 48); // place in upper left corner
+  bbep.setCursor(40, bbep.height() / 10); // place in upper left corner
 #else
   bbep.setCursor(80, 104); // place in upper left corner
 #endif
@@ -473,6 +484,12 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, const char *messa
   case MODEM_FLASH_FAILED:
     draw_modem_flash_failed_message(message_text);
     break;
+  case PANEL_POWER_CHECKING:
+    draw_panel_power_checking_message();
+    break;
+  case PANEL_POWER_RESULT:
+    draw_panel_power_result_message(message_text);
+    break;
   case READY_TO_SHIP:
     draw_ready_to_ship_message();
     break;
@@ -648,17 +665,25 @@ static void draw_wifi_connect_setup_message(const char *fw_version, String messa
 
   String string1 = "TRMNL firmware ";
   string1 += fw_version;
+#ifdef __BB_EPAPER__
+  bbep.setCursor(40, bbep.height() / 10); // place in upper left corner
+#else
   bbep.setCursor(40, 48); // place in upper left corner
+#endif
   bbep.println(string1);
-  String string2 = "Connect your phone or computer to ";
-  string2 += (message.length() > 0) ? "\"" + message + "\"" : String("the TRMNL");
-  string2 += " Wi-Fi";
+  String string2 = "Connect your phone or computer to:";
   bbep.getStringBox(string2, &rect);
 #ifdef __BB_EPAPER__
-  bbep.setCursor((bbep.width() - rect.w) / 2, 386);
+  const int iFontHeight = 12;
+  bbep.setCursor((bbep.width() - rect.w) / 2, bbep.height() - (iFontHeight * 4));
 #else
   bbep.setCursor((bbep.width() - rect.w) / 2, bbep.height() - 100 - rect.h);
 #endif
+  bbep.println(string2);
+  string2 = (message.length() > 0) ? "\"" + message + "\"" : String("the TRMNL");
+  string2 += " Wi-Fi";
+  bbep.getStringBox(string2, &rect);
+  bbep.setCursor((bbep.width() - rect.w) / 2, -1);
   bbep.println(string2);
   const char string3[] = "or scan the QR code for help";
   draw_centered_line(string3, -1);

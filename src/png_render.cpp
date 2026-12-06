@@ -3,6 +3,7 @@
 #include <color_reduce.h>
 #include <epd_driver.h>
 #include <globals.h>
+#include <new>
 #include <png_render.h>
 #include <trmnl_log.h>
 
@@ -605,18 +606,21 @@ int png_count_colors(PNG *png, const uint8_t *pData, int iDataSize) {
  *        due to insufficient RAM to hold the fully decoded image
  * @param pointer to the buffer holding the PNG file
  * @param size of the PNG file
- * @return refresh mode based on image type and presence of old image
+ * @return refresh mode based on image type and presence of old image, or -1 when nothing was drawn
  */
 int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
   int iPlane = PNG_1_BIT, rc = -1;
-  PNG *png = new PNG();
 
 #ifndef BB_EPAPER
   if (bPrevious && bbep.getPreviousMode() != BB_MODE_NONE)
     return 0; // no need to decode previous image, we drew a msg/glyph
 #endif
 
-  if (!png) return PNG_MEM_ERROR; // not enough memory for the decoder instance
+  PNG *png = new (std::nothrow) PNG(); // plain new throws when the heap has no 49 KB block, and aborts
+  if (!png) {
+    Log_error("No memory for the PNG decoder");
+    return -1;
+  }
   rc = png->openRAM((uint8_t *)pPNG, iDataSize, png_draw);
   png->close();
   if (rc == PNG_SUCCESS) {
@@ -634,6 +638,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         CreateSpectra6Pal(); // create a fast color matching palette
         if (bbep.allocBuffer() != BBEP_SUCCESS) {
           Log_error("%s [%d]: bbep.AllocBuffer failed!\n\r", __FILE__, __LINE__);
+          delete png;
           return -1;
         }
         bbep.fillScreen(BBEP_WHITE); // in case the image is too small - undrawn areas will be white
@@ -643,6 +648,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->close();
         delete (png); // free the decoder instance
         bbep.writePlane(); // send the pixels to the display panel
+        bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
         return REFRESH_FAST;
       }
       if (bbep.capabilities() & BBEP_2BIT_BW) {
@@ -684,7 +690,11 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
       if (png->getBpp() == 1 ||
           (png->getBpp() == 2 && png_count_colors(png, pPNG, iDataSize) == 2)) { // 1-bit image (single plane)
         png->close(); // use a different PNGDraw callback for color matching
-        bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit);
+        if (pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0) {
+          bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit);
+        } else {
+          bbep.begin(dpList[pDevice->panel_set][0].OneBit);
+        }
         rc = REFRESH_PARTIAL; // the new image is 1bpp - try a partial update
         bbep.startWrite(PLANE_0); // start writing image data to plane 0
         png->openRAM((uint8_t *)pPNG, iDataSize, png_draw);
@@ -756,6 +766,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
     }
   } else {
     Log_error("%s [%d]: png->openRAM() returned %d", __FILE__, __LINE__, rc);
+    rc = -1; // a PNGdec error code is not a refresh mode
   }
   delete (png); // free the decoder instance
   return rc;
