@@ -19,8 +19,10 @@ or `SIM_BIN`) against mock TRMNL servers, checked with RSpec. README.md is the f
 
 ## Running
 
-- Plain RSpec: `bundle exec rspec [path[:line]] [-e ...]`, or `bundle exec parallel_rspec`
-  (`rake spec` builds the simulator first, then runs it). `ENVS`
+- Plain RSpec: `bundle exec rspec [path[:line]] [-e ...]`, or in parallel `rake spec`
+  (it builds the simulator first, then runs the same rspec in a worker per CPU; they share
+  the examples out between them, see spec/support/work_queue.rb; arguments:
+  `rake "spec[-n 4 spec/core]"`). `ENVS`
   (spec/support/selection.rb) lists the devices a run covers: PlatformIO environments or
   `core` / `byod` / `all`, each optionally `:full` or `:smoke`. A listed device runs its own
   specs and the general `:smoke` examples; `:full` runs every general example on it too,
@@ -62,5 +64,5 @@ or `SIM_BIN`) against mock TRMNL servers, checked with RSpec. README.md is the f
 
 After the board exists in the simulator (a `BoardSpec` row in ../../trmnl-sim): add a `Device`
 in `spec/support/devices.rb` and a board group in spec/byod/ using the BYOD support
-(`spec/support/byod.rb`); then run `ENVS=<env>:full bundle exec parallel_rspec` and classify
+(`spec/support/byod.rb`); then run `ENVS=<env>:full rake spec` and classify
 every failure as above. Update the README's coverage notes.

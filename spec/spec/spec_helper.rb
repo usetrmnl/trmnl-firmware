@@ -3,7 +3,7 @@
 # Integration tests: real firmware builds in the simulator against mock servers.
 #
 #   bundle exec rspec                      # the devices ENVS lists (see spec/support/selection.rb)
-#   bundle exec parallel_rspec             # the same, a process per CPU (rake spec)
+#   rake spec                              # the same, in a worker per CPU (see WorkQueue)
 #   ENVS=trmnl:full bundle exec rspec spec/general/setup/portal_spec.rb:42
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
@@ -53,4 +53,5 @@ RSpec.configure do |config|
   config.warnings = false
   config.order = :defined
   config.filter_run_when_matching :focus
+  WorkQueue.install(config)
 end

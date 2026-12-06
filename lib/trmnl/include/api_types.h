@@ -35,10 +35,12 @@ struct ApiDisplayResponse {
   String firmware_url;
   uint64_t refresh_rate;
   uint32_t temp_profile;
+  bool missing_clock_fix; // TRMNL X: drive the right edge columns (FastEPD enableClockFix)
   bool reset_firmware;
   SPECIAL_FUNCTION special_function;
   String action;
   String verbose_logging;
+  uint32_t power_good_timeout; // milliseconds FastEPD waits for panel power good; 0 = firmware default (60 s)
 };
 
 struct ApiDisplayInputs {
@@ -79,6 +81,7 @@ struct ApiDisplayInputs {
   bool imageCached;
   int prevWakeTime;
   String resetReason; // esp_reset_reason_t name of this boot, e.g. ESP_RST_PANIC
+  String diagnostics; // readings under test, as an RFC 8941 dictionary; empty = header omitted
 };
 
 using ApiSetupInputs = ApiDisplayInputs;

@@ -180,6 +180,24 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
       expect(h.values_at("Gauge-SOC", "Gauge-Capacity", "Gauge-Health")).to eq(%w[88 5280/6000 100])
       expect(h.values_at("Battery-Current", "Battery-Temp")).to eq(%w[-50 25.00]) # discharging
     end
+
+    it "reports each draw's panel power time once" do
+      m = dev.mock
+      m.set_png("one", TrmnlX.digits("1"))
+      m.display = { image: "one", refresh_rate: 300 }
+      dev.boot_asleep do |s|
+        s.wait(state: "deep_sleep", timeout: 120)
+        s.wake
+        m.wait_for_request("/images/one.png", timeout: 120)
+        s.wait(state: "deep_sleep", timeout: 120, settle_ms: 300)
+        after_draw = m.next_request("/api/display", timeout: 120) { s.wake }
+        s.wait(state: "deep_sleep", timeout: 120, settle_ms: 300)
+        no_draw = m.next_request("/api/display", timeout: 120) { s.wake }
+        s.wait(state: "deep_sleep", timeout: 120)
+        diagnostics = [after_draw, no_draw].map { |req| req.headers["Diagnostics"] }
+        expect(diagnostics).to match([/\Apanel_power_ms=\d+\z/, nil])
+      end
+    end
   end
 
   # Nobody joins the setup portal: after 15 minutes the X goes back to shipment mode.

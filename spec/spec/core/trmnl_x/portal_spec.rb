@@ -50,8 +50,7 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
     it "shipment mode after the timeout stays asleep" do
       shipped.boot do |s|
         c = time_out(s)
-        t0 = s.status["sim_time_s"]
-        sleep 0.2 while s.status["sim_time_s"] < t0 + 10
+        s.pass(10)
         wakes = s.console(c).grep(/WAKEUP from light sleep/)
         expect(wakes).to eq([])
       end

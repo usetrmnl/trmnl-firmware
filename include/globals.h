@@ -48,6 +48,7 @@ extern bool special_function_chosen; // picked on the device (TRMNL X touch menu
 extern bool stay_awake_for_touchbar; // TRMNL X: stay awake and online after the screen for more touch bar taps
 extern int last_wifi_rssi;              // RTC: signal strength (dBm) at the last connection, 0 if unknown
 extern int iPrevWakeTime;               // RTC: total wake time of the last cycle (for statistics collection)
+extern uint32_t last_panel_power_on_ms; // RTC: time to panel power good at the last draw, 0 once reported
 extern bool bUsedCachedImage;           // RTC: last image displayed was read from cache (for statistics collection)
 extern uint8_t need_to_refresh_display; // RTC
 extern bool otg_state;                  // RTC: OTG state across deep sleep

@@ -18,6 +18,7 @@
 
 #include "battery.h"
 #include "config.h"
+#include "displayed_image.h"
 #include "messages.h"
 #ifdef PARALLEL_EPD
 FASTEPD bbep;
@@ -31,6 +32,15 @@ BBEPAPER bbep;
 #include "esp_sleep.h"
 
 // clang-format off
+// Slow X boards reach panel power good in up to ~54 s (60 s staging test, 11-29); the server can override it
+static const uint32_t POWER_GOOD_TIMEOUT_DEFAULT_MS = 60000;
+
+#ifdef BOARD_TRMNL_X
+void display_set_power_good_timeout_ms(uint32_t ms) {
+  bbep.setPowerTimeout(ms ? ms : POWER_GOOD_TIMEOUT_DEFAULT_MS);
+}
+#endif
+
 const uint8_t u8_graytable[] = {
 /* 0 */  0, 0, 0, 0, 0, 0, 1, 1, 1, 
 /* 1 */  0, 0, 1, 1, 1, 2, 2, 1, 1, 
@@ -62,6 +72,8 @@ const uint8_t u8_graytable[] = {
 #include "Group5.h"
 #include "bmp.h"
 #include "png_flip.h"
+
+static bool bMissingClockFix = false; // saved from the server; used where FastEPD has the clock fix (TRMNL X)
 
 #ifdef BB_EPAPER
 static uint8_t bLightSleepWanted = 0;
@@ -140,6 +152,8 @@ void display_init(void) {
   Log_info("dev module start");
   iTempProfile = preferences.getUInt(PREFERENCES_TEMP_PROFILE, TEMP_PROFILE_DEFAULT);
   Log_info("Saved temperature profile: %" PRIu32, iTempProfile);
+  bMissingClockFix = preferences.getBool(PREFERENCES_MISSING_CLOCK_FIX, false);
+  Log_info("Missing clock fix: %s", bMissingClockFix ? "on" : "off");
 #ifdef BB_EPAPER
   Log_info("BB e-Paper init");
 #ifdef WAVESHARE_PHOTOPAINTER
@@ -206,7 +220,14 @@ void display_init(void) {
                   EPD_VCC_EN);
   bbep.setPanelSize(BBEP_DISPLAY_ED103TC2);
 #else // normal parallel eink devices
+#ifdef BOARD_TRMNL_X // the other FastEPD boards pin a FastEPD without enableClockFix
+  // The clock fix washed out some X screens (FastEPD cee828c), so the server turns it on per device
+  bbep.enableClockFix(bMissingClockFix); // must come before initPanel, which sets up the IO
+#endif
   bbep.initPanel(pDevice->iBoardType);
+#ifdef BOARD_TRMNL_X
+  display_set_power_good_timeout_ms(0);
+#endif
   if (pDevice->iPanelSize != BB_PANEL_NONE) {
     bbep.setPanelSize(pDevice->iPanelSize);
   }
@@ -258,12 +279,16 @@ void display_wipe(void) {
   }
   bbep.sleep((bbep.capabilities() & BBEP_4COLOR) ? DEEP_SLEEP : LIGHT_SLEEP);
 #else
+  int rc = BBEP_SUCCESS;
   bbep.setMode(BB_MODE_1BPP);
   bbep.fillScreen(BBEP_WHITE);
-  for (int i = 0; i < 100; i++) { // 200 black/white cycles should remove any ghosting
-    bbep.fullUpdate(CLEAR_SLOW, true);
+  for (int i = 0; i < 100 && rc == BBEP_SUCCESS; i++) { // 200 black/white cycles should remove any ghosting
+    rc = bbep.fullUpdate(CLEAR_SLOW, true);
   }
   bbep.einkPower(0); // power off the display
+  if (rc != BBEP_SUCCESS) {
+    Log_error("FastEPD reported error %d; potentially a hardware fault", rc);
+  }
 #endif
 } /* display_wipe() */
 
@@ -307,7 +332,10 @@ void display_reset(void) {
     Log_error("display_reset: e-paper update failed");
   }
 #else
-  bbep.fullUpdate();
+  int rc = bbep.fullUpdate();
+  if (rc != BBEP_SUCCESS) {
+    Log_error("FastEPD reported error %d; potentially a hardware fault", rc);
+  }
 #endif
   Log_info("e-Paper Clear end");
     // DEV_Delay_ms(500);
@@ -410,6 +438,16 @@ static void save_temp_profile_from_api(void) {
   }
 }
 
+// Saves the missing clock fix setting the server asked for, when it changed; display_init uses it next wake
+static void save_missing_clock_fix_from_api(void) {
+  if (!apiDisplayResult.received) return;
+  if (bMissingClockFix != apiDisplayResult.response.missing_clock_fix) {
+    bMissingClockFix = apiDisplayResult.response.missing_clock_fix;
+    Log_info("Saving missing clock fix (%s) to FLASH", bMissingClockFix ? "on" : "off");
+    preferences.putBool(PREFERENCES_MISSING_CLOCK_FIX, bMissingClockFix);
+  }
+}
+
 #ifdef BB_EPAPER
 // Adjusts the image's refresh mode for the refresh count, the server's settings and the panel
 static int choose_refresh_mode(int iRefreshMode, bool *pWait) {
@@ -466,6 +504,9 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
 }
 #else
 // Pushes the drawn image to the panel with the right clearing passes
+// Power good came after 33 ms on our desk TRMNL X
+static const uint32_t SLOW_POWER_ON_MS = 200;
+
 static void refresh_fastepd(bool bSkipClear) {
   {
     int rc = bbep.setCustomMatrix(u8_graytable, sizeof(u8_graytable));
@@ -484,7 +525,18 @@ static void refresh_fastepd(bool bSkipClear) {
                      : ((iUpdateCount & 7) == 0 || (iTempProfile > 0)) ? CLEAR_SLOW
                                                                        : CLEAR_FAST;
     Log_info("fullUpdate clear mode = %d\n", iClearMode);
-    bbep.fullUpdate(iClearMode, false);
+    uint32_t power_on_start_ms = millis();
+    rc = bbep.einkPower(1);
+    uint32_t power_on_ms = millis() - power_on_start_ms;
+    last_panel_power_on_ms = power_on_ms;
+    if (rc != BBEP_SUCCESS || power_on_ms > SLOW_POWER_ON_MS) {
+      Log_error("einkPower rc %d in %" PRIu32 " ms", rc, power_on_ms); // error level, so it is uploaded
+    }
+    if (rc == BBEP_SUCCESS) rc = bbep.fullUpdate(iClearMode, false);
+    if (rc != BBEP_SUCCESS) {
+      DisplayedImage::fail(); // redraw on the next wake
+      Log_error("FastEPD reported error %d; potentially a hardware fault", rc);
+    }
     //   }
   }
 }
@@ -506,12 +558,16 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
   }
   Log_info("Display refresh start");
   save_temp_profile_from_api();
+  save_missing_clock_fix_from_api();
 #ifdef BB_EPAPER
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
     return;
   }
 #else
+#ifdef BOARD_TRMNL_X // the other FastEPD boards pin a FastEPD without setPowerTimeout
+  display_set_power_good_timeout_ms(apiDisplayResult.received ? apiDisplayResult.response.power_good_timeout : 0);
+#endif
   refresh_fastepd(bSkipClear);
 #endif
   iUpdateCount++;

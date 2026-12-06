@@ -6,8 +6,9 @@
 #   bundle exec rspec                                  # serially: the default ENVS
 #   bundle exec rspec spec/general/setup/portal_spec.rb:42
 #   ENVS="xteink_x4:full" bundle exec rspec            # everything for one device
-#   rake spec                                          # the simulator built, then parallel_rspec
-#   rake "spec[-n 4 spec/core]"                        # parallel_rspec's arguments pass through
+#   rake spec                                          # the simulator built, then a worker per CPU
+#   rake "spec[-n 4 spec/core]"                        # four workers; rspec's arguments pass through
+#   rake "spec[-e jpeg]"                               # as do -e and path:line
 #   rake "firmware:build[xteink_x4]" spec              # pio run -e xteink_x4 first
 #   rake check                                         # rubocop, and the specs load (no firmware needed)
 #   rake coverage                                      # the last run's coverage report again
@@ -21,6 +22,7 @@
 # simulator and the spec support code. See the README for the environment variables.
 
 require "shellwords"
+require "tmpdir"
 
 require_relative "lib/trmnl_sim"
 require_relative "spec/support/devices"
@@ -42,10 +44,20 @@ end
 
 task default: :spec
 
-desc "Run the integration specs in parallel (argument: parallel_rspec's, e.g. -n 4 spec/core)"
+desc "Run the integration specs in parallel (arguments: -n <workers>, then rspec's, e.g. -n 4 spec/core)"
 task :spec, [:args] => "sim:build" do |_, args|
-  cmd = ["bundle", "exec", "parallel_rspec", "--serialize-stdout", "--combine-stderr", *task_args(args)]
-  sh(*cmd, chdir: Builds::HERE) { |ok, _| exit(1) unless ok } # failures are reported above; no backtrace
+  rspec = task_args(args)
+  workers = rspec.index("-n")&.then { |i| rspec.slice!(i, 2) }
+  # The same rspec in every worker: they share the examples out between them (WorkQueue).
+  each = Shellwords.join(["bundle", "exec", "rspec", "--format", "progress", *rspec])
+  cmd = ["bundle", "exec", "parallel_test", *workers, "--serialize-stdout", "--combine-stderr", "--exec", each]
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  Dir.mktmpdir("trmnl-spec-queue-") do |queue|
+    sh({ "SPEC_QUEUE" => queue }, *cmd, chdir: Builds::HERE) do |ok, _|
+      puts "Took #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round} seconds"
+      exit(1) unless ok # failures are reported above; no backtrace
+    end
+  end
 end
 
 namespace :sim do

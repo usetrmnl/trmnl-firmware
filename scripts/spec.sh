@@ -9,8 +9,8 @@
 #   scripts/spec.sh TRMNL_X -e "jpeg"                           # examples matching a name
 #
 # With no arguments the whole suite runs in parallel (rake spec); with any, a single rspec runs
-# them (parallel_rspec takes neither file:line nor -e). Paths can be relative to the current
-# directory or to spec/. See spec/README.md for SIM_BIN and the other options.
+# them. Paths can be relative to the current directory or to spec/. See spec/README.md for
+# SIM_BIN and the other options.
 
 set -euo pipefail
 
