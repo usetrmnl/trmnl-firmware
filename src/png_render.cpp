@@ -640,6 +640,8 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
           Log_error("%s [%d]: bbep.AllocBuffer failed!\n\r", __FILE__, __LINE__);
           delete png;
           return -1;
+        } else {
+          Log_info("%s [%d]: bbep.allocBuffer() returned: 0x%08x\n", __FILE__, __LINE__, (intptr_t)bbep.getBuffer());
         }
         bbep.fillScreen(BBEP_WHITE); // in case the image is too small - undrawn areas will be white
         Log_info("%s [%d]: decoding for 6-color EPD\r\n", __FILE__, __LINE__);
@@ -647,8 +649,10 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->decode(NULL, 0);
         png->close();
         delete (png); // free the decoder instance
+#ifndef BOARD_TRMNL_FRAME
         bbep.writePlane(); // send the pixels to the display panel
         bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
+#endif // !BOARD_TRMNL_FRAME
         return REFRESH_FAST;
       }
       if (bbep.capabilities() & BBEP_2BIT_BW) {

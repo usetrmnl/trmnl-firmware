@@ -9,6 +9,7 @@
 #define __EPD_CPP__
 
 #include <Arduino.h>
+#include <bb_epaper.h>
 #include <trmnl_log.h>
 #include <SPI.h>
 #include <SD.h>
@@ -50,8 +51,8 @@ static const unsigned char spiCsPin[8] = {
     EXP1_SPI2_CS0, EXP1_SPI2_CS1, EXP1_SPI2_CS2, EXP1_SPI2_CS3};
 
 // EPD register configuration values (from E Ink sample code)
-const unsigned char PSR_V[2] = {
-    0xDB, 0x89};
+const unsigned char PSR_V[2] = {0xDB, 0x89};
+const unsigned char PSR_V2[2] = {0xDB, 0x89};
 const unsigned char PWR_V[6] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 const unsigned char POF_V[1] = {
@@ -603,7 +604,7 @@ void epdWriteData(const unsigned char *epdData, unsigned int epdDataLength)
 
 //================== EPD Initialization ====================================
 
-void epdInit(void)
+void epdInit(int iRefreshMode)
 {
     Log_info("Initializing EPD...\n");
 
@@ -639,7 +640,11 @@ void epdInit(void)
     epdSetCsAll(GPIO_HIGH);
 
     epdSetCsAll(GPIO_LOW);
-    epdWrite(EPD_CMD_PSR, PSR_V, sizeof(PSR_V));
+    if (iRefreshMode == REFRESH_FULL) {
+        epdWrite(EPD_CMD_PSR, PSR_V, sizeof(PSR_V));
+    } else {
+        epdWrite(EPD_CMD_PSR, PSR_V2, sizeof(PSR_V2));
+    }
     epdSetCsAll(GPIO_HIGH);
 
     epdSetCsAll(GPIO_LOW);
@@ -916,10 +921,11 @@ const int pix_offs[8] = {0, 200, 400, 600, 640, 840, 1040, 1240};
 
     u8LineBuf = (uint8_t *)malloc(400);
     iPitch = 2560/2; // bytes per row of source image
-    Serial.println("[EPD] Writing image data to EPD"); 
-    for (csx=0; csx<8; csx++) { // 8 horizontal regions 
+    Log_info("[EPD] Writing image data to EPD"); 
+    for (csx=0; csx<8; csx++) { // 8 horizontal regions
         s = (uint8_t *)pFrameBuffer;
         s += pix_offs[csx]; // 200 bytes per 400 pixel region
+        Log_info("Writing EPD section %d, s=0x%08x, d=0x%08x\n", csx, (intptr_t)s, (intptr_t)u8LineBuf);
         epdSetCs(csx, GPIO_LOW);
         SPI.beginTransaction(spiSettings); // DEBUG - convert to QSPI
         SPI.transfer(EPD_CMD_DTM);
@@ -1011,7 +1017,7 @@ void FrameUpdate(uint8_t *pFramebuffer)
 {
     Log_info("entering FrameUpdate");
     if (epdCheckDriverICStatus() == DONE) {
-        epdInit();
+        epdInit(REFRESH_FULL);
         if (epdSetPower() == DONE) {
             epdWriteImage(pFramebuffer);
             epdDisplay();

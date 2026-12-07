@@ -61,7 +61,7 @@ void epdCheckBusyHigh(void);
 void epdCheckBusyLow(void);
 
 // Initialization functions
-void epdInit(void);
+void epdInit(int iRefreshMode);
 unsigned char epdCheckDriverICStatus(void);
 
 // SPI communication functions
