@@ -100,7 +100,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
 #endif
 #ifdef BOARD_TRMNL_FRAME
-    FrameUpdate((uint8_t *)bbep.getBuffer());
+    FrameUpdate((uint8_t *)bbep.getBuffer(), refreshMode);
 #else
   if (writePlane) {
     bbep.writePlane(plane);
@@ -589,7 +589,9 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
   save_temp_profile_from_api();
   save_missing_clock_fix_from_api();
 #ifdef BB_EPAPER
+#ifndef BOARD_TRMNL_FRAME
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
+#endif // !BOARD_TRMNL_FRAME
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
     return;
   }

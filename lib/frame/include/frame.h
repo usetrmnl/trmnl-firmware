@@ -1,5 +1,5 @@
 // Update the EPD, then power down the PMIC(s)
-void FrameUpdate(uint8_t *pFramebuffer);
+void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode);
 
 // Initialize the Frame's RGB LED
 void FrameLEDInit(void);

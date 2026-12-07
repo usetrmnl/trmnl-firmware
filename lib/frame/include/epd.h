@@ -24,6 +24,7 @@
 #define EPD_CMD_PON             0x04    // Power ON
 #define EPD_CMD_DTM             0x10    // Data Transfer Mode (image data)
 #define EPD_CMD_DRF             0x12    // Display Refresh
+#define EPD_CMD_PLL             0x30    // PLL timing
 #define EPD_CMD_TSC             0x40    // Temperature Sensor Calibration
 #define EPD_CMD_CDI             0x50    // VCOM and Data Interval
 #define EPD_CMD_TCON            0x60    // TCON Setting
@@ -61,7 +62,7 @@ void epdCheckBusyHigh(void);
 void epdCheckBusyLow(void);
 
 // Initialization functions
-void epdInit(int iRefreshMode);
+void epdInit(void);
 unsigned char epdCheckDriverICStatus(void);
 
 // SPI communication functions
@@ -72,7 +73,7 @@ void epdWriteData(const unsigned char *epdData, unsigned int epdDataLength);
 
 // Power and display functions
 unsigned char epdSetPower(void);
-void epdDisplay(void);
+void epdDisplay(int iRefreshMode);
 void epdDisplayColor(unsigned char colorSelect);
 void epdDisplayColorBar(void);
 void epdWriteImage(void *pFramebuffer);

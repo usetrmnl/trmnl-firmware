@@ -649,10 +649,11 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->decode(NULL, 0);
         png->close();
         delete (png); // free the decoder instance
-#ifndef BOARD_TRMNL_FRAME
+#ifdef BOARD_TRMNL_FRAME
+        return (png->getBpp() == 1) ? REFRESH_FAST : REFRESH_FULL;
+#endif // !BOARD_TRMNL_FRAME
         bbep.writePlane(); // send the pixels to the display panel
         bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
-#endif // !BOARD_TRMNL_FRAME
         return REFRESH_FAST;
       }
       if (bbep.capabilities() & BBEP_2BIT_BW) {
