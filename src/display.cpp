@@ -100,7 +100,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
 #endif
 #ifdef BOARD_TRMNL_FRAME
-    FrameUpdate((uint8_t *)bbep.getBuffer(), refreshMode);
+    FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
 #else
   if (writePlane) {
     bbep.writePlane(plane);
