@@ -147,18 +147,22 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
 }
 
 // Message screens are 1-bit
-void display_prepare_message(void)
-{
-#ifndef BOARD_TRMNL_FRAME
-    display_select_one_bit_panel(true);
-    bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
-#endif
-    if (!bbep.getBuffer()) {
-        Log_info("Local framebuffer needs to be allocated");
-        if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
-            Log_error("bbep.allocBuffer() failed!");
-        }
+void display_prepare_message(void) {
+#ifdef BOARD_TRMNL_FRAME
+  // The Frame keeps its 4-bit virtual surface (display_init) and draws messages into it
+  if (!bbep.getBuffer()) {
+    Log_info("Local framebuffer needs to be allocated");
+    if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+      Log_error("bbep.allocBuffer() failed!");
     }
+  }
+#else
+  display_select_one_bit_panel(true);
+  bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+  // Always a buffer of its own: after a BMP, getBuffer() still points into the freed HTTP body
+  // (draw_image's setBuffer)
+  bbep.allocBuffer(false);
+#endif // BOARD_TRMNL_FRAME
 }
 
 #endif // BB_EPAPER
