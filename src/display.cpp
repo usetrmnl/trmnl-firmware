@@ -100,7 +100,10 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
 #endif
 #ifdef BOARD_TRMNL_FRAME
-    FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
+  // The 4 s black and white waveform for what is drawn into the framebuffer here (the loading and
+  // message screens) and for 1-bit PNGs (png_to_epd returns REFRESH_FAST); color images (PNGs of
+  // more bits, JPEGs) need the panel's full color refresh.
+  FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane || refreshMode == REFRESH_FAST) ? REFRESH_FAST : REFRESH_FULL);
 #else
   if (writePlane) {
     bbep.writePlane(plane);
