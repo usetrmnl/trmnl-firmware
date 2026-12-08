@@ -17,6 +17,6 @@ jobs:
       # Verifies formatting only; does not modify code. clang-format honors the
       # repo's .clang-format and .clang-format-ignore. Run scripts/format.sh to fix.
       - name: Check formatting
-        uses: jidicula/clang-format-action@v4.18.0
+        uses: jidicula/clang-format-action@v4.19.0
         with:
           clang-format-version: "22"
