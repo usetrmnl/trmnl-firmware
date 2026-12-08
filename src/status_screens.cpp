@@ -103,12 +103,13 @@ void showWakeLogo(void) {
     showMessageWithLogo(NONE);
   }
 #else
-//#ifdef BOARD_TRMNL_FRAME
-//  Log_info("Skipping the loading screen since it takes so long on the Frame.");
-//#else
-//  if (!panelIsColor()) display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
-//#endif // BOARD_TRMNL_FRAME
-display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
+#ifdef BOARD_TRMNL_FRAME
+  // with the Frame's 4 s black and white refresh
+  display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
+#else
+  // not on color panels, where each refresh takes 15 s or more
+  if (!panelIsColor()) display_show_image(storedLogoOrDefault(1), DEFAULT_IMAGE_SIZE, false, true);
+#endif // BOARD_TRMNL_FRAME
 #endif // BOARD_TRMNL_X
   // Force the display to show the current playlist image after the loading screen
   // (even if it hasn't changed)
