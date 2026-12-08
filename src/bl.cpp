@@ -12,7 +12,6 @@
 #include <trmnl_log.h>
 #include <wake_init.h>
 #include <wifi_session.h>
-void frameInit(void);
 
 #ifdef BOARD_TRMNL_X
 #include <WifiCaptive.h>
@@ -40,9 +39,6 @@ static void showScreen(bool should_show_error_now) {
  */
 void bl_init(void) {
   uint32_t init_time = bootEarly();
-#ifdef BOARD_TRMNL_FRAME
-  frameInit();
-#endif // BOARD_TRMNL_FRAME
   wifiSessionInit();
   initPeripherals();
   WakeContext wake = readWakeContext();
