@@ -4,7 +4,7 @@
 # environments (case-insensitive) or families (core, byod, all), each optionally suffixed :full
 # or :smoke:
 #
-#   ENVS="trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr"   # the default
+#   ENVS="trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr trmnl_frame"   # the default
 #   ENVS=byod                     # every BYOD board
 #   ENVS="xteink_x4:full"         # everything for the Xteink X4
 #   ENVS=all:smoke                # the :smoke examples on every device
@@ -14,7 +14,7 @@
 # general example too; with :smoke, only its :smoke examples. Examples of devices not listed, or
 # whose build is missing, are left out (see `missing`; a dry run keeps those).
 module Selection
-  DEFAULT = "trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr"
+  DEFAULT = "trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr trmnl_frame"
   FAMILIES = { "core" => Devices::CORE, "byod" => Devices::BYOD, "all" => Devices::ALL }.freeze
   # A device's tiers, narrowest first (no suffix is :default).
   TIERS = %i[smoke default full].freeze

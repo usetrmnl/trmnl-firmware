@@ -7,12 +7,15 @@ General.describe "Setup mode" do
   # line at (40, 48) left of the top-right QR code, the portal's texts at fixed heights; centred.
   # On the OG's 800x480 panel: body [0, 56, 800, 424], top_right [480, 0, 320, 56], ssid_line
   # [140, 414, 520, 40], timed_out [260, 320, 280, 48]. Other panels compare with their own
-  # goldens (golden/<env>/, see Golden.for_device).
+  # goldens (golden/<env>/, see Golden.for_device). The Frame's 2560x1440 setup screen
+  # (message_screens.cpp draw_wifi_connect_setup_message) has the version line at a tenth of the
+  # height, below the QR code, and the Wi-Fi lines 48 px above the bottom edge.
   def region(name)
     w, h = device.size
-    { body: [0, 56, w, h - 56],
-      top_right: [480, 0, w - 480, 56],
-      ssid_line: [(w - 520) / 2, 414, 520, 40],
+    top, ssid_y = device.env == "trmnl_frame" ? [(h / 10) + 16, h - 44] : [56, 414]
+    { body: [0, top, w, h - top],
+      top_right: [480, 0, w - 480, top],
+      ssid_line: [(w - 520) / 2, ssid_y, 520, 40],
       timed_out: [(w - 280) / 2, 320, 280, 48] }.fetch(name)
   end
 
