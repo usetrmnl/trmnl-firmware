@@ -9,13 +9,15 @@
 //=================================================================================================
 
 #define __PMIC_CPP__
+#include "pmic.h"
+
 #include <Arduino.h>
-#include <trmnl_log.h>
 #include <stdio.h>
 #include <string.h>
-#include "pmic.h"
-#include "pindefine.h"
+#include <trmnl_log.h>
+
 #include "comm.h"
+#include "pindefine.h"
 #include "status.h"
 
 unsigned char initPmicData[28] = {
@@ -66,187 +68,170 @@ unsigned char initPmicData[28] = {
     0x00 // value
 };
 
-unsigned char setPmic(void)
-{
-    unsigned char status;
-    unsigned char buf[3];
+unsigned char setPmic(void) {
+  unsigned char status;
+  unsigned char buf[3];
 
     //-----setting VPOS1
-    buf[0] = 0x01;            // register
-    buf[1] = initPmicData[0]; // value1
-    buf[2] = initPmicData[1]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x01;            // register
+  buf[1] = initPmicData[0]; // value1
+  buf[2] = initPmicData[1]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VPOS2
-    buf[0] = 0x05;            // register
-    buf[1] = initPmicData[4]; // value1
-    buf[2] = initPmicData[5]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x05;            // register
+  buf[1] = initPmicData[4]; // value1
+  buf[2] = initPmicData[5]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VPOS3
-    buf[0] = 0x09;            // register
-    buf[1] = initPmicData[8]; // value1
-    buf[2] = initPmicData[9]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x09;            // register
+  buf[1] = initPmicData[8]; // value1
+  buf[2] = initPmicData[9]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VNEG1
-    buf[0] = 0x03;            // register
-    buf[1] = initPmicData[2]; // value1
-    buf[2] = initPmicData[3]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x03;            // register
+  buf[1] = initPmicData[2]; // value1
+  buf[2] = initPmicData[3]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VNEG2
-    buf[0] = 0x07;            // register
-    buf[1] = initPmicData[6]; // value1
-    buf[2] = initPmicData[7]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x07;            // register
+  buf[1] = initPmicData[6]; // value1
+  buf[2] = initPmicData[7]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VNEG3
-    buf[0] = 0x0B;             // register
-    buf[1] = initPmicData[10]; // value1
-    buf[2] = initPmicData[11]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x0B;             // register
+  buf[1] = initPmicData[10]; // value1
+  buf[2] = initPmicData[11]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting DC VCOM
-    buf[0] = 0x0D;             // register
-    buf[1] = initPmicData[12]; // value1
-    buf[2] = initPmicData[13]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x0D;             // register
+  buf[1] = initPmicData[12]; // value1
+  buf[2] = initPmicData[13]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     // 0x0F, 0x10, 0x11, 0x12   ΤU AVCOMH  VCOML b31.5 Τ   A ۷   AC VCOM
 
     //-----setting Delay Time 1
-    buf[0] = 0x13;             // register
-    buf[1] = initPmicData[18]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x13;             // register
+  buf[1] = initPmicData[18]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
     //-----setting Delay Time 2
-    buf[0] = 0x14;             // register
-    buf[1] = initPmicData[19]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x14;             // register
+  buf[1] = initPmicData[19]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
     //-----setting VDDH_EXT delay time
-    buf[0] = 0x15;             // register
-    buf[1] = initPmicData[20]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x15;             // register
+  buf[1] = initPmicData[20]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
     //-----setting VGH1
-    buf[0] = 0x16;             // register
-    buf[1] = initPmicData[21]; // value1
-    buf[2] = initPmicData[22]; // value2
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x16;             // register
+  buf[1] = initPmicData[21]; // value1
+  buf[2] = initPmicData[22]; // value2
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting VGH2
-    buf[0] = 0x18;             // register
-    buf[1] = initPmicData[23]; // value
-    buf[2] = initPmicData[24]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
-    status = sendPmicData(buf, 3);
+  buf[0] = 0x18;             // register
+  buf[1] = initPmicData[23]; // value
+  buf[2] = initPmicData[24]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X, 3. 0x%02X \r\n", buf[0], buf[1], buf[2]);
+  status = sendPmicData(buf, 3);
 
     //-----setting 0x1A (VPDD)
-    buf[0] = 0x1A;             // register
-    buf[1] = initPmicData[25]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x1A;             // register
+  buf[1] = initPmicData[25]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
     //-----setting 0x1B
-    buf[0] = 0x1B;             // register
-    buf[1] = initPmicData[26]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x1B;             // register
+  buf[1] = initPmicData[26]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
     //-----setting 0x1C
-    buf[0] = 0x1C;             // register
-    buf[1] = initPmicData[27]; // value
-    Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
-    status = sendPmicData(buf, 2);
+  buf[0] = 0x1C;             // register
+  buf[1] = initPmicData[27]; // value
+  Log_info("1. 0x%02X, 2. 0x%02X \r\n", buf[0], buf[1]);
+  status = sendPmicData(buf, 2);
 
-    return status;
+  return status;
 }
 
-unsigned char sendPmicData(unsigned char *dataBuffer, unsigned int dataLength)
-{
-    unsigned char status;
-    if (i2cTransmitData(PMIC_ADDR, dataBuffer, dataLength))
-    {
-        status = DONE;
-        Log_info("Complete I2C data sending. \r\n");
-    }
-    else
-    {
-        status = ERROR;
-        Log_error("Error sending I2C data. \r\n");
-    }
-    return status;
+unsigned char sendPmicData(unsigned char *dataBuffer, unsigned int dataLength) {
+  unsigned char status;
+  if (i2cTransmitData(PMIC_ADDR, dataBuffer, dataLength)) {
+    status = DONE;
+    Log_info("Complete I2C data sending. \r\n");
+  } else {
+    status = ERROR;
+    Log_error("Error sending I2C data. \r\n");
+  }
+  return status;
 }
 
-void recievePmicData(unsigned char *dataBuffer, unsigned int dataLength)
-{
-    unsigned char status;
-    if (i2cReceiveData(PMIC_ADDR, dataBuffer, dataLength))
-    {
-        Log_info("Complete I2C data receiving. \r\n");
-    }
-    else
-    {
-        Log_error("Error receiving I2C data. \r\n");
-    }
+void recievePmicData(unsigned char *dataBuffer, unsigned int dataLength) {
+  unsigned char status;
+  if (i2cReceiveData(PMIC_ADDR, dataBuffer, dataLength)) {
+    Log_info("Complete I2C data receiving. \r\n");
+  } else {
+    Log_error("Error receiving I2C data. \r\n");
+  }
     // Not used in current implementation
 }
 
-unsigned char readPmicRegister(unsigned char registerAddress, unsigned char *dataBuffer, unsigned int dataLength)
-{
+unsigned char readPmicRegister(unsigned char registerAddress, unsigned char *dataBuffer, unsigned int dataLength) {
     // First, write the register address we want to read from
-    if (!i2cTransmitData(PMIC_ADDR, &registerAddress, 1))
-    {
-        printf("Error: Failed to set PMIC register address 0x%02X\n", registerAddress);
-        return ERROR;
-    }
+  if (!i2cTransmitData(PMIC_ADDR, &registerAddress, 1)) {
+    printf("Error: Failed to set PMIC register address 0x%02X\n", registerAddress);
+    return ERROR;
+  }
 
     // Then, read the data from that register
-    if (i2cReceiveData(PMIC_ADDR, dataBuffer, dataLength))
-    {
-        Log_info("Successfully read %d bytes from PMIC register 0x%02X\n", dataLength, registerAddress);
-        return DONE;
-    }
-    else
-    {
-        Log_error("Error: Failed to read from PMIC register 0x%02X\n", registerAddress);
-        return ERROR;
-    }
+  if (i2cReceiveData(PMIC_ADDR, dataBuffer, dataLength)) {
+    Log_info("Successfully read %d bytes from PMIC register 0x%02X\n", dataLength, registerAddress);
+    return DONE;
+  } else {
+    Log_error("Error: Failed to read from PMIC register 0x%02X\n", registerAddress);
+    return ERROR;
+  }
 }
 
-unsigned char enablePmic(void)
-{
-    if (setPmic() == DONE)
-    {
-        Log_info("PMIC registers configured successfully\r\n");
-        delay(100);
+unsigned char enablePmic(void) {
+  if (setPmic() == DONE) {
+    Log_info("PMIC registers configured successfully\r\n");
+    delay(100);
 
-        powerSwitchEnable(); // we use other pins on OUR green-black devkit
+    powerSwitchEnable(); // we use other pins on OUR green-black devkit
         // delay(1000);       // test
-        digitalWrite(PMIC_EN, 1); // Enable IST 9201
-        Log_info("Setting PMIC_EN to HIGH...\r\n");
+    digitalWrite(PMIC_EN, 1); // Enable IST 9201
+    Log_info("Setting PMIC_EN to HIGH...\r\n");
         // Read PMIC_PG for 1 second no matter its value, then check it
-        Log_info("Waiting for PMIC_PG to go HIGH...\n");
-        int elapsed = 0;
-        while (elapsed < 1000)
-        {
-            delay(100);
-            elapsed += 100;
-            Log_info("PMIC_PG pin state: %d (%d ms)\n", digitalRead(PMIC_PG), elapsed);
-        }
+    Log_info("Waiting for PMIC_PG to go HIGH...\n");
+    int elapsed = 0;
+    while (elapsed < 1000) {
+      delay(100);
+      elapsed += 100;
+      Log_info("PMIC_PG pin state: %d (%d ms)\n", digitalRead(PMIC_PG), elapsed);
+    }
         ////////// debug only
         // unsigned char reg_data_0x1D = 0;
         // unsigned char reg_data_0x1E = 0;
@@ -264,59 +249,52 @@ unsigned char enablePmic(void)
         //     printf("Register 0x1E: 0x%02X (%d)\n", reg_data_0x1E, reg_data_0x1E);
         // }
         //////////
-        if (!digitalRead(PMIC_PG))
-        {
+    if (!digitalRead(PMIC_PG)) {
             // Not high yet - allow up to 4 more seconds before giving up
-            Log_info("PMIC_PG not HIGH after 1s, waiting up to 4 more seconds...\n");
-            elapsed = 0;
-            while (!digitalRead(PMIC_PG) && elapsed < 4000)
-            {
-                delay(100);
-                elapsed += 100;
-            }
-            if (!digitalRead(PMIC_PG))
-            {
-                Log_error("WARNING: PMIC_PG timeout! Proceeding anyway.\n");
-                Log_error("PMIC_PG pin state: %d (should be 1)\n", digitalRead(PMIC_PG));
-            }
-        }
+      Log_info("PMIC_PG not HIGH after 1s, waiting up to 4 more seconds...\n");
+      elapsed = 0;
+      while (!digitalRead(PMIC_PG) && elapsed < 4000) {
+        delay(100);
+        elapsed += 100;
+      }
+      if (!digitalRead(PMIC_PG)) {
+        Log_error("WARNING: PMIC_PG timeout! Proceeding anyway.\n");
+        Log_error("PMIC_PG pin state: %d (should be 1)\n", digitalRead(PMIC_PG));
+      }
+    }
 
-        if (digitalRead(PMIC_PG))
-        {
-            Log_info("PMIC_PG is HIGH - Power good!\n");
-        }
-        Log_info("enablePmic() done. \r\n");
-        return digitalRead(PMIC_PG) ? DONE : ERROR;
+    if (digitalRead(PMIC_PG)) {
+      Log_info("PMIC_PG is HIGH - Power good!\n");
     }
-    else
-    {
-        Log_error("enablePmic() error. \r\n");
-        return ERROR;
-    }
+    Log_info("enablePmic() done. \r\n");
+    return digitalRead(PMIC_PG) ? DONE : ERROR;
+  } else {
+    Log_error("enablePmic() error. \r\n");
+    return ERROR;
+  }
 }
 
-void disablePmic(void)
-{
-    digitalWrite(PMIC_EN, 0); // Enable IST 9201
-    while (digitalRead(PMIC_PG))
-        ; // Waiting for the PMIC_PG is the low level.
+void disablePmic(void) {
+  digitalWrite(PMIC_EN, 0); // Enable IST 9201
+  while (digitalRead(PMIC_PG))
+    ; // Waiting for the PMIC_PG is the low level.
 }
 
 void powerSwitchEnable(void) // temporary modified in our test PCB setup
 {
-    setGpioLevel_EXPANDER_2(EXP2_EN_DC19, GPIO_HIGH);
-    Log_info("EN DC19\n");
-    delay(100);
-    setGpioLevel(EXP1_VDDN_EN, GPIO_HIGH); // -19v
-    Log_info("-19\n");
-    delay(50);
-    setGpioLevel(EXP1_VDDP_EN, GPIO_HIGH); // +19v
-    Log_info("+19\n");
-    delay(50);
+  setGpioLevel_EXPANDER_2(EXP2_EN_DC19, GPIO_HIGH);
+  Log_info("EN DC19\n");
+  delay(100);
+  setGpioLevel(EXP1_VDDN_EN, GPIO_HIGH); // -19v
+  Log_info("-19\n");
+  delay(50);
+  setGpioLevel(EXP1_VDDP_EN, GPIO_HIGH); // +19v
+  Log_info("+19\n");
+  delay(50);
     // setGpioLevel_EXPANDER_2(EXP2_EN_DC19, GPIO_HIGH); // -3.5v from black fix temporary
-    setGpioLevel_EXPANDER_2(EXP2_EN_NEGATIVE_3_5V, GPIO_HIGH); // -3.5v our DC-DC EN
-    Log_info("-3.5\n");
-    delay(50);
+  setGpioLevel_EXPANDER_2(EXP2_EN_NEGATIVE_3_5V, GPIO_HIGH); // -3.5v our DC-DC EN
+  Log_info("-3.5\n");
+  delay(50);
     // setGpioLevel(EXP1_VNCP_EN, GPIO_HIGH);
     // printf("-3.5\n");
     // delay(50);
@@ -331,49 +309,46 @@ void powerSwitchEnable(void) // temporary modified in our test PCB setup
     // delay(1000); // Wait for VDDP to be ready.
     // setGpioLevel(EXP1_VNCP_EN, GPIO_HIGH);
     // printf("-3.5\n");
-    Log_info("Power Switch Enable \r\n");
+  Log_info("Power Switch Enable \r\n");
 }
 
-void powerSwitchDisable(void)
-{
+void powerSwitchDisable(void) {
     //====== Please use delay() to wait for PMIC's voltages to be 0V ======
-    delay(5000); // Please confirm the discharge time of PMIC's power supply.
+  delay(5000); // Please confirm the discharge time of PMIC's power supply.
                    //========================================================
     // setGpioLevel(EXP1_VNCP_EN, GPIO_LOW);
-    setGpioLevel_EXPANDER_2(EXP2_EN_NEGATIVE_3_5V, GPIO_LOW);
-    Log_info("-3.5\n");
+  setGpioLevel_EXPANDER_2(EXP2_EN_NEGATIVE_3_5V, GPIO_LOW);
+  Log_info("-3.5\n");
     //====== Please use delay() to wait for VNCP to be 0V ======
-    delay(5000); // Please confirm the discharge time of VNCP power supply.
+  delay(5000); // Please confirm the discharge time of VNCP power supply.
                    //========================================================
-    setGpioLevel_EXPANDER_2(EXP2_EN_DC19, GPIO_LOW);
-    Log_info("DC-DC 19\n");
+  setGpioLevel_EXPANDER_2(EXP2_EN_DC19, GPIO_LOW);
+  Log_info("DC-DC 19\n");
     // delay(5000);
     // setGpioLevel(EXP1_VDDP_EN, GPIO_LOW);
     // setGpioLevel(EXP1_VDDN_EN, GPIO_LOW);
 
-    Log_info("Power Switch Disable \r\n");
+  Log_info("Power Switch Disable \r\n");
 }
 
-unsigned int voltageToRegisterData(unsigned int voltageData, unsigned char setSelect)
-{
-    unsigned int registerBuf;
-    switch (setSelect)
-    {
-    case 2:
-        registerBuf = 1023 - (170 - voltageData) * 1000 / 176;
-        break;
-    case 3:
-        registerBuf = 1023 - (270 - voltageData) * 1000 / 274;
-        break;
-    case 4:
-        registerBuf = 255 - (50 - voltageData) * 250 / 49;
-        break;
-    default:
-        return registerBuf = 0;
-        break;
-    }
+unsigned int voltageToRegisterData(unsigned int voltageData, unsigned char setSelect) {
+  unsigned int registerBuf;
+  switch (setSelect) {
+  case 2:
+    registerBuf = 1023 - (170 - voltageData) * 1000 / 176;
+    break;
+  case 3:
+    registerBuf = 1023 - (270 - voltageData) * 1000 / 274;
+    break;
+  case 4:
+    registerBuf = 255 - (50 - voltageData) * 250 / 49;
+    break;
+  default:
+    return registerBuf = 0;
+    break;
+  }
 
-    Log_info(" Register Data = %3d \r\n", registerBuf);
+  Log_info(" Register Data = %3d \r\n", registerBuf);
 
-    return registerBuf;
+  return registerBuf;
 }

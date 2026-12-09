@@ -11,9 +11,7 @@
 #ifndef __COMM_H__
 #define __COMM_H__
 
-
-#endif //#ifndef __COMM_H__
-
+#endif // #ifndef __COMM_H__
 
 #ifdef __COMM_C__
 #define __COMM_EXTERN__
@@ -28,13 +26,16 @@ __COMM_EXTERN__ void delayms(unsigned int delayTime);
 __COMM_EXTERN__ void spiInit(void);
 __COMM_EXTERN__ unsigned char spiTransmitCommand(unsigned char commandBuf);
 __COMM_EXTERN__ unsigned char spiTransmitData(unsigned char *dataBuffer, unsigned long dataLength);
-__COMM_EXTERN__ unsigned char spiTransmitLargeData(unsigned char commandBuf, unsigned char *dataBuffer, unsigned long dataLength);
+__COMM_EXTERN__ unsigned char spiTransmitLargeData(unsigned char commandBuf, unsigned char *dataBuffer,
+                                                   unsigned long dataLength);
 __COMM_EXTERN__ unsigned char spiTransmit(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength);
 __COMM_EXTERN__ unsigned char spiReceive(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength);
 
 // I2C communication functions
-__COMM_EXTERN__ unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength);
-__COMM_EXTERN__ unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength);
+__COMM_EXTERN__ unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffer,
+                                              unsigned int dataLength);
+__COMM_EXTERN__ unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned char *dataBuffer,
+                                             unsigned int dataLength);
 
 // GPIO functions
 __COMM_EXTERN__ void setGpioLevel(unsigned char pinNumber, unsigned char voltageLevel);

@@ -100,7 +100,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
 #endif
 #ifdef BOARD_TRMNL_FRAME
-    FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
+  FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
 #else
   if (writePlane) {
     bbep.writePlane(plane);
@@ -119,14 +119,14 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
   bbep.refresh(refreshMode, wait);
     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
-    bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
+  bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
 #endif // !BOARD_TRMNL_FRAME
-    return true;
+  return true;
 }
 
 static void display_select_one_bit_panel(bool only_if_changed = false) {
 #ifdef BOARD_TRMNL_FRAME
-   (void)only_if_changed;
+  (void)only_if_changed;
 #else
   bool custom_pins = pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0;
   int one_bit = dpList[pDevice->panel_set][custom_pins ? iTempProfile : 0].OneBit;
@@ -144,18 +144,17 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
 }
 
 // Message screens are 1-bit
-void display_prepare_message(void)
-{
+void display_prepare_message(void) {
 #ifndef BOARD_TRMNL_FRAME
-    display_select_one_bit_panel(true);
-    bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+  display_select_one_bit_panel(true);
+  bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
 #endif
-    if (!bbep.getBuffer()) {
-        Log_info("Local framebuffer needs to be allocated");
-        if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
-            Log_error("bbep.allocBuffer() failed!");
-        }
+  if (!bbep.getBuffer()) {
+    Log_info("Local framebuffer needs to be allocated");
+    if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+      Log_error("bbep.allocBuffer() failed!");
     }
+  }
 }
 
 #endif // BB_EPAPER
@@ -226,10 +225,10 @@ void display_init(void) {
                 pDevice->epd_mosi_pin, pDevice->epd_sck_pin, 8000000);
   } else { // it's a pre-defined PCB+display in bb_epaper
 #ifdef BOARD_TRMNL_FRAME
-        bbep.createVirtual(2560, 1440, BBEP_7COLOR); // create memory buffer to draw full EPD image into
-        Log_info("Created virtual ePaper surface (2560x1440) for frame");
+    bbep.createVirtual(2560, 1440, BBEP_7COLOR); // create memory buffer to draw full EPD image into
+    Log_info("Created virtual ePaper surface (2560x1440) for frame");
 #else
-        bbep.begin(dpList[pDevice->panel_set][0].OneBit);
+    bbep.begin(dpList[pDevice->panel_set][0].OneBit);
 #endif
   }
   if (strcmp(DEVICE_MODEL, "seeed_sticky_b") == 0 && bbep.testPanelType() == BBEP_CHIP_SSD16xx) {
@@ -298,12 +297,12 @@ void display_wipe(void) {
 #endif
 
 #ifndef BOARD_TRMNL_FRAME
-    bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit);
-    bbep.fillScreen(BBEP_WHITE);
-    for (int i=0; i<refreshCount; i++) {
-        bbep.refresh(REFRESH_FULL); // 2 to 3 minutes of Black/White clearing of the display
-    }
-    bbep.sleep((bbep.capabilities() & BBEP_4COLOR) ? DEEP_SLEEP : LIGHT_SLEEP);
+  bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit);
+  bbep.fillScreen(BBEP_WHITE);
+  for (int i = 0; i < refreshCount; i++) {
+    bbep.refresh(REFRESH_FULL); // 2 to 3 minutes of Black/White clearing of the display
+  }
+  bbep.sleep((bbep.capabilities() & BBEP_4COLOR) ? DEEP_SLEEP : LIGHT_SLEEP);
 #endif // !BOARD_TRMNL_FRAME
 #else
   int rc = BBEP_SUCCESS;
@@ -414,8 +413,8 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
 #endif // !BOARD_TRMNL_FRAME
       if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
-         Log_info("Error allocating bb_epaper frame buffer");
-         return false;
+        Log_info("Error allocating bb_epaper frame buffer");
+        return false;
       }
       bAlloc = true;
 #endif

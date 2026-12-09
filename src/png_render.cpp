@@ -65,7 +65,7 @@ int png_draw_6clr(PNGDRAW *pDraw) {
   s = pDraw->pPixels;
 #ifdef BOARD_TRMNL_FRAME
 // 1.8 million pixels needs a speed boost - avoid using the drawPixel() function
-  int iPitch = bbep.width()/2;
+  int iPitch = bbep.width() / 2;
   uint8_t pixel, *d = (uint8_t *)bbep.getBuffer();
   d += (pDraw->y * iPitch);
 #endif // BOARD_TRMNL_FRAME

@@ -97,9 +97,7 @@ void ReduceBpp(int iDestBpp, int iPixelType, uint8_t *pPalette, uint8_t *pSrc, u
 #ifdef BB_EPAPER
 uint8_t u8SpectraPal[512]; // RGB333 mapped to closest Spectra6 color
 // Fixes the 'gap' in Spectra6 color numbering for the Frame's direct writing of colors
-const uint8_t u8SpectraAdjust[8] = {
-    0, 1, 2, 3, 5, 6, 0, 0
-};
+const uint8_t u8SpectraAdjust[8] = {0, 1, 2, 3, 5, 6, 0, 0};
 
 //
 // Match the given pixel to black (00), white (01), or red (1x)

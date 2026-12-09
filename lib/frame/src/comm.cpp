@@ -10,13 +10,14 @@
 
 #define __COMM_C__
 
-#include <Arduino.h>
-#include <Wire.h>
-#include <SPI.h>
-#include "pindefine.h"
 #include "comm.h"
 
+#include <Arduino.h>
+#include <SPI.h>
+#include <Wire.h>
+
 #include "TCA9555.h"
+#include "pindefine.h"
 
 // Global TCA9555 expander objects
 // These are instantiated in main.cpp and available to all modules
@@ -29,9 +30,9 @@ extern volatile bool expander2_interrupt;
 
 // SPI configuration for ESP32-C5
 // Using hardware SPI with pins defined in pindefine.h
-#define EPD_SPI_CLOCK   SPI_CLK     // GPIO 5
-#define EPD_SPI_MOSI    SPI_Data0   // GPIO 9
-#define EPD_SPI_MISO    SPI_Data1   // GPIO 10
+#define EPD_SPI_CLOCK SPI_CLK     // GPIO 5
+#define EPD_SPI_MOSI  SPI_Data0   // GPIO 9
+#define EPD_SPI_MISO  SPI_Data1   // GPIO 10
 
 // SPI settings
 static SPISettings spiSettings(4000000, MSBFIRST, SPI_MODE0);  // 4MHz, MSB first, Mode 0
@@ -40,15 +41,13 @@ static bool spiInitialized = false;
 /**
  * @brief Initialize SPI for EPD communication
  */
-void spiInit(void)
-{
-    if (!spiInitialized) {
+void spiInit(void) {
+  if (!spiInitialized) {
         // Initialize SPI with custom pins for ESP32-C5
-        SPI.begin(EPD_SPI_CLOCK, EPD_SPI_MISO, EPD_SPI_MOSI, -1);  // -1 = no hardware CS
-        spiInitialized = true;
-        printf("SPI initialized: CLK=%d, MOSI=%d, MISO=%d\n",
-               EPD_SPI_CLOCK, EPD_SPI_MOSI, EPD_SPI_MISO);
-    }
+    SPI.begin(EPD_SPI_CLOCK, EPD_SPI_MISO, EPD_SPI_MOSI, -1);  // -1 = no hardware CS
+    spiInitialized = true;
+    printf("SPI initialized: CLK=%d, MOSI=%d, MISO=%d\n", EPD_SPI_CLOCK, EPD_SPI_MOSI, EPD_SPI_MISO);
+  }
 }
 
 //=================================================================================================
@@ -62,18 +61,17 @@ void spiInit(void)
  * @param dataLength: Number of bytes to transmit
  * @return 1 on success, 0 on failure
  */
-unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength)
-{
-    if (dataBuffer == NULL || dataLength == 0) {
-        return 0; // Invalid parameters
-    }
+unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength) {
+  if (dataBuffer == NULL || dataLength == 0) {
+    return 0; // Invalid parameters
+  }
 
-    Wire.beginTransmission(i2cAddress);
+  Wire.beginTransmission(i2cAddress);
 
     // Write all bytes from the buffer
-    for (unsigned int i = 0; i < dataLength; i++) {
-        Wire.write(dataBuffer[i]);
-    }
+  for (unsigned int i = 0; i < dataLength; i++) {
+    Wire.write(dataBuffer[i]);
+  }
 
     // endTransmission returns:
     // 0: success
@@ -81,9 +79,9 @@ unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffe
     // 2: received NACK on transmit of address
     // 3: received NACK on transmit of data
     // 4: other error
-    unsigned char error = Wire.endTransmission();
+  unsigned char error = Wire.endTransmission();
 
-    return (error == 0) ? 1 : 0; // Return 1 on success, 0 on failure
+  return (error == 0) ? 1 : 0; // Return 1 on success, 0 on failure
 }
 
 /**
@@ -93,29 +91,28 @@ unsigned char i2cTransmitData(unsigned char i2cAddress, unsigned char *dataBuffe
  * @param dataLength: Number of bytes to receive
  * @return 1 on success, 0 on failure
  */
-unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength)
-{
-    if (dataBuffer == NULL || dataLength == 0) {
-        return 0; // Invalid parameters
-    }
+unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned char *dataBuffer, unsigned int dataLength) {
+  if (dataBuffer == NULL || dataLength == 0) {
+    return 0; // Invalid parameters
+  }
 
     // Request bytes from I2C slave
-    unsigned char bytesReceived = Wire.requestFrom(i2cAddress, (uint8_t)dataLength);
+  unsigned char bytesReceived = Wire.requestFrom(i2cAddress, (uint8_t)dataLength);
 
-    if (bytesReceived != dataLength) {
-        return 0; // Didn't receive expected number of bytes
-    }
+  if (bytesReceived != dataLength) {
+    return 0; // Didn't receive expected number of bytes
+  }
 
     // Read all received bytes into buffer
-    for (unsigned int i = 0; i < dataLength; i++) {
-        if (Wire.available()) {
-            dataBuffer[i] = Wire.read();
-        } else {
-            return 0; // No more data available
-        }
+  for (unsigned int i = 0; i < dataLength; i++) {
+    if (Wire.available()) {
+      dataBuffer[i] = Wire.read();
+    } else {
+      return 0; // No more data available
     }
+  }
 
-    return 1; // Success
+  return 1; // Success
 }
 
 //=================================================================================================
@@ -126,10 +123,7 @@ unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned char *dataBuffer
  * @brief Delay in milliseconds
  * @param delayTime: Delay time in milliseconds
  */
-void delayms(unsigned int delayTime)
-{
-    delay(delayTime);
-}
+void delayms(unsigned int delayTime) { delay(delayTime); }
 
 //=================================================================================================
 // SPI Communication Functions for E2803 EPD Driver
@@ -140,15 +134,14 @@ void delayms(unsigned int delayTime)
  * @param commandBuf: Command byte to send
  * @return 1 on success
  */
-unsigned char spiTransmitCommand(unsigned char commandBuf)
-{
-    if (!spiInitialized) spiInit();
+unsigned char spiTransmitCommand(unsigned char commandBuf) {
+  if (!spiInitialized) spiInit();
 
-    SPI.beginTransaction(spiSettings);
-    SPI.transfer(commandBuf);
-    SPI.endTransaction();
+  SPI.beginTransaction(spiSettings);
+  SPI.transfer(commandBuf);
+  SPI.endTransaction();
 
-    return 1;
+  return 1;
 }
 
 /**
@@ -157,18 +150,17 @@ unsigned char spiTransmitCommand(unsigned char commandBuf)
  * @param dataLength: Number of bytes to send
  * @return 1 on success
  */
-unsigned char spiTransmitData(unsigned char *dataBuffer, unsigned long dataLength)
-{
-    if (!spiInitialized) spiInit();
-    if (dataBuffer == NULL || dataLength == 0) return 0;
+unsigned char spiTransmitData(unsigned char *dataBuffer, unsigned long dataLength) {
+  if (!spiInitialized) spiInit();
+  if (dataBuffer == NULL || dataLength == 0) return 0;
 
-    SPI.beginTransaction(spiSettings);
-    for (unsigned long i = 0; i < dataLength; i++) {
-        SPI.transfer(dataBuffer[i]);
-    }
-    SPI.endTransaction();
+  SPI.beginTransaction(spiSettings);
+  for (unsigned long i = 0; i < dataLength; i++) {
+    SPI.transfer(dataBuffer[i]);
+  }
+  SPI.endTransaction();
 
-    return 1;
+  return 1;
 }
 
 /**
@@ -178,33 +170,32 @@ unsigned char spiTransmitData(unsigned char *dataBuffer, unsigned long dataLengt
  * @param dataLength: Number of data bytes
  * @return 1 on success
  */
-unsigned char spiTransmitLargeData(unsigned char commandBuf, unsigned char *dataBuffer, unsigned long dataLength)
-{
-    if (!spiInitialized) spiInit();
-    if (dataBuffer == NULL || dataLength == 0) return 0;
+unsigned char spiTransmitLargeData(unsigned char commandBuf, unsigned char *dataBuffer, unsigned long dataLength) {
+  if (!spiInitialized) spiInit();
+  if (dataBuffer == NULL || dataLength == 0) return 0;
 
-    SPI.beginTransaction(spiSettings);
+  SPI.beginTransaction(spiSettings);
 
     // Send command
-    SPI.transfer(commandBuf);
+  SPI.transfer(commandBuf);
 
     // Send data in chunks for better performance
-    const unsigned long chunkSize = 4096;
-    unsigned long remaining = dataLength;
-    unsigned long offset = 0;
+  const unsigned long chunkSize = 4096;
+  unsigned long remaining = dataLength;
+  unsigned long offset = 0;
 
-    while (remaining > 0) {
-        unsigned long bytesToSend = (remaining > chunkSize) ? chunkSize : remaining;
+  while (remaining > 0) {
+    unsigned long bytesToSend = (remaining > chunkSize) ? chunkSize : remaining;
         // Use writeBytes() instead of transfer() - transfer() is bidirectional and
         // overwrites the source buffer with MISO data, corrupting image data.
-        SPI.writeBytes(&dataBuffer[offset], bytesToSend);
-        offset += bytesToSend;
-        remaining -= bytesToSend;
-    }
+    SPI.writeBytes(&dataBuffer[offset], bytesToSend);
+    offset += bytesToSend;
+    remaining -= bytesToSend;
+  }
 
-    SPI.endTransaction();
+  SPI.endTransaction();
 
-    return 1;
+  return 1;
 }
 
 /**
@@ -214,25 +205,24 @@ unsigned char spiTransmitLargeData(unsigned char commandBuf, unsigned char *data
  * @param dataLength: Number of data bytes
  * @return 1 on success
  */
-unsigned char spiTransmit(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength)
-{
-    if (!spiInitialized) spiInit();
+unsigned char spiTransmit(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength) {
+  if (!spiInitialized) spiInit();
 
-    SPI.beginTransaction(spiSettings);
+  SPI.beginTransaction(spiSettings);
 
     // Send command
-    SPI.transfer(commandBuf);
+  SPI.transfer(commandBuf);
 
     // Send data if provided
-    if (dataBuffer != NULL && dataLength > 0) {
-        for (unsigned int i = 0; i < dataLength; i++) {
-            SPI.transfer(dataBuffer[i]);
-        }
+  if (dataBuffer != NULL && dataLength > 0) {
+    for (unsigned int i = 0; i < dataLength; i++) {
+      SPI.transfer(dataBuffer[i]);
     }
+  }
 
-    SPI.endTransaction();
+  SPI.endTransaction();
 
-    return 1;
+  return 1;
 }
 
 /**
@@ -242,24 +232,23 @@ unsigned char spiTransmit(unsigned char commandBuf, unsigned char *dataBuffer, u
  * @param dataLength: Number of bytes to receive
  * @return 1 on success
  */
-unsigned char spiReceive(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength)
-{
-    if (!spiInitialized) spiInit();
-    if (dataBuffer == NULL || dataLength == 0) return 0;
+unsigned char spiReceive(unsigned char commandBuf, unsigned char *dataBuffer, unsigned int dataLength) {
+  if (!spiInitialized) spiInit();
+  if (dataBuffer == NULL || dataLength == 0) return 0;
 
-    SPI.beginTransaction(spiSettings);
+  SPI.beginTransaction(spiSettings);
 
     // Send command
-    SPI.transfer(commandBuf);
+  SPI.transfer(commandBuf);
 
     // Receive data
-    for (unsigned int i = 0; i < dataLength; i++) {
-        dataBuffer[i] = SPI.transfer(0x00);  // Send dummy byte to receive
-    }
+  for (unsigned int i = 0; i < dataLength; i++) {
+    dataBuffer[i] = SPI.transfer(0x00);  // Send dummy byte to receive
+  }
 
-    SPI.endTransaction();
+  SPI.endTransaction();
 
-    return 1;
+  return 1;
 }
 
 //=================================================================================================
@@ -271,10 +260,9 @@ unsigned char spiReceive(unsigned char commandBuf, unsigned char *dataBuffer, un
  * @param pinNumber: GPIO pin number
  * @param voltageLevel: HIGH or LOW
  */
-void setGpioLevel(unsigned char pinNumber, unsigned char voltageLevel)
-{
-    expander1.write1(pinNumber, voltageLevel);
-    expander1.pinMode1(pinNumber, OUTPUT);
+void setGpioLevel(unsigned char pinNumber, unsigned char voltageLevel) {
+  expander1.write1(pinNumber, voltageLevel);
+  expander1.pinMode1(pinNumber, OUTPUT);
 }
 
 /**
@@ -282,24 +270,18 @@ void setGpioLevel(unsigned char pinNumber, unsigned char voltageLevel)
  * @param pinNumber: GPIO pin number
  * @return Current pin level (HIGH or LOW)
  */
-unsigned char getGpioLevel(unsigned char pinNumber)
-{
-    return digitalRead(pinNumber);
-}
+unsigned char getGpioLevel(unsigned char pinNumber) { return digitalRead(pinNumber); }
 
 // temporary Enable IST 9201 pin
-void set_ESP32_GpioLevel(uint8_t pinState)
-{
+void set_ESP32_GpioLevel(uint8_t pinState) {
     // expander1.write1(pinNumber, voltageLevel);
     // expander1.pinMode1(pinNumber, OUTPUT);
     // digitalWrite(TOOGLE_SEL1, pinState); // Enable IST 9201
-    digitalWrite(PMIC_EN, pinState); // Enable IST 9201
-
+  digitalWrite(PMIC_EN, pinState); // Enable IST 9201
 }
 
 // temporary
-void setGpioLevel_EXPANDER_2(unsigned char pinNumber, unsigned char voltageLevel)
-{
-    expander2.write1(pinNumber, voltageLevel);
-    expander2.pinMode1(pinNumber, OUTPUT);
+void setGpioLevel_EXPANDER_2(unsigned char pinNumber, unsigned char voltageLevel) {
+  expander2.write1(pinNumber, voltageLevel);
+  expander2.pinMode1(pinNumber, OUTPUT);
 }

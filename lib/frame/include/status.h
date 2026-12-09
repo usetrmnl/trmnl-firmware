@@ -12,19 +12,6 @@
 #define MAIN_STATUS_H_
 
 #define ERROR 1
-#define DONE 0
+#define DONE  0
 
 #endif /* MAIN_STATUS_H_ */
-
-
-
-
-
-
-
-
-
-
-
-
-
