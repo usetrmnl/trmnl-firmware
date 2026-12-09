@@ -195,8 +195,22 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
         no_draw = m.next_request("/api/display", timeout: 120) { s.wake }
         s.wait(state: "deep_sleep", timeout: 120)
         diagnostics = [after_draw, no_draw].map { |req| req.headers["Diagnostics"] }
-        expect(diagnostics).to match([/\Apanel_power_ms=\d+\z/, nil])
+        expect(diagnostics).to match([/\Apanel_power_ms=\d+, touch_chip=/, /\Atouch_chip=/])
       end
+    end
+
+    it "reports the touch bar calibration in the Diagnostics header" do
+      # iqs323_task_read_diagnostics: each pad's counts and LTA, then the ATI multipliers (0x38) and
+      # compensation (0x39) the chip holds, which the simulator returns as IQS323_config_LP.h wrote them.
+      req = dev.boot_asleep do |s|
+        s.wait(state: "deep_sleep", timeout: 120)
+        display = dev.mock.next_request("/api/display", timeout: 120) { s.wake }
+        s.wait(state: "deep_sleep", timeout: 120)
+        display
+      end
+      chip = '(\A|, )touch_chip="\h+ 1106 \d+\.\d+", touch_status=\d+, '
+      pads = 'touch0="\d+ \d+ 25668 21465", touch1="\d+ \d+ 24135 21462", touch2="\d+ \d+ 23620 19362"\z'
+      expect(req.headers["Diagnostics"]).to match(Regexp.new(chip + pads))
     end
   end
 
