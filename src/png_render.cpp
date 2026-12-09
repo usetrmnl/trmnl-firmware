@@ -63,6 +63,12 @@ int png_draw_6clr(PNGDRAW *pDraw) {
   } // switch on pixel type
   iDelta = iBpp / 8;
   s = pDraw->pPixels;
+#ifdef BOARD_TRMNL_FRAME
+// 1.8 million pixels needs a speed boost - avoid using the drawPixel() function
+  int iPitch = bbep.width() / 2;
+  uint8_t pixel, *d = (uint8_t *)bbep.getBuffer();
+  d += (pDraw->y * iPitch);
+#endif // BOARD_TRMNL_FRAME
   for (x = 0; x < iWidth; x++) { // slower code, but less code :)
     switch (iBpp) {
     case 24:
@@ -135,7 +141,17 @@ int png_draw_6clr(PNGDRAW *pDraw) {
     if (bRotated) {
       bbep.drawPixel(bbep.width() - 1 - y, x, GetSpectraPixel(r, g, b));
     } else {
+#ifdef BOARD_TRMNL_FRAME
+// direct memory writes will be faster than calling drawPixel()
+      if (x & 1) {
+        pixel |= GetSpectraPixel(r, g, b);
+        *d++ = pixel;
+      } else {
+        pixel = GetSpectraPixel(r, g, b) << 4;
+      }
+#else
       bbep.drawPixel(x, y, GetSpectraPixel(r, g, b));
+#endif
     }
   } // for x
   return 1; // continue decoding
@@ -624,6 +640,8 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
           Log_error("%s [%d]: bbep.AllocBuffer failed!\n\r", __FILE__, __LINE__);
           delete png;
           return -1;
+        } else {
+          Log_info("%s [%d]: bbep.allocBuffer() returned: 0x%08x\n", __FILE__, __LINE__, (intptr_t)bbep.getBuffer());
         }
         bbep.fillScreen(BBEP_WHITE); // in case the image is too small - undrawn areas will be white
         Log_info("%s [%d]: decoding for 6-color EPD\r\n", __FILE__, __LINE__);
@@ -631,6 +649,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->decode(NULL, 0);
         png->close();
         delete (png); // free the decoder instance
+#ifdef BOARD_TRMNL_FRAME
+        return (png->getBpp() == 1) ? REFRESH_FAST : REFRESH_FULL;
+#endif // !BOARD_TRMNL_FRAME
         bbep.writePlane(); // send the pixels to the display panel
         bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
         return REFRESH_FAST;

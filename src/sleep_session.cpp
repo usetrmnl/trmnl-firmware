@@ -28,6 +28,7 @@
 #include "esp_rtc_time.h"
 #include "rtc_wake_stub_trmnl_x.h"
 #endif
+void frameDeepSleep(uint32_t time_to_sleep);
 
 #define AWAKE_TIME_LIMIT_MS (20 * 60 * 1000) // longer than the 15 minute Wi-Fi portal
 
@@ -106,6 +107,10 @@ static void enterSleep(bool keep_timer) {
   Log.info("%s [%d]: time to sleep - %d\r\n", __FILE__, __LINE__, time_to_sleep);
   if (!keep_timer) preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
   preferences.end();
+#ifdef BOARD_TRMNL_FRAME
+  frameDeepSleep(time_to_sleep);
+#endif
+
   esp_sleep_enable_timer_wakeup(sleep_us);
   // Configure GPIO pin for wakeup
 #if CONFIG_IDF_TARGET_ESP32
