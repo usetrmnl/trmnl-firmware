@@ -1,3 +1,13 @@
+#pragma once
+
+#include <stdint.h>
+
+// Power up the Frame's panel, I/O expanders and LED
+void frameInit(void);
+
+// Power down the Frame's peripherals and arm a timer wakeup in sleepSeconds, before deep sleep
+void frameDeepSleep(uint32_t sleepSeconds);
+
 // Update the EPD, then power down the PMIC(s)
 void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode);
 

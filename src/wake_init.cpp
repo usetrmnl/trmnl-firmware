@@ -30,7 +30,7 @@ void iqs323_task_i2c_unlock(void) {}
 #endif // !BOARD_TRMNL_X
 
 #ifdef BOARD_TRMNL_FRAME
-void frameInit(void);
+#include "frame.h"
 #endif // BOARD_TRMNL_FRAME
 
 void wait_for_serial() {
