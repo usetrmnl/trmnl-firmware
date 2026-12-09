@@ -254,7 +254,7 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
         before_reinit = s.console(c).take_while { !_1.include?("IQS323 Task: Reinit requested") }
         expect(before_reinit.grep(/publish snapshot/).last).to match(/ch2=0/)
-        error = /^E: .*Touch bar: 20 taps in \d+ s \(\d+ wake, \d+ awake, 0 menu; last awake\) - recalibrating\./
+        error = /^E: .*Touch bar: 20 taps in \d+ s \(\d+ wake, \d+ awake, 0 menu, 0 dropped; last awake\) - recal/
         recalibrations = s.console(c).grep(error).grep(/touch_chip=.*touch2="/)
         expect(recalibrations.size).to eq(1)
         s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
@@ -282,9 +282,10 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
     # The pad's counts and LTA in a Diagnostics header (iqs323_task_read_diagnostics)
     def pad_reading(req, pad) = req.headers["Diagnostics"].match(/touch#{pad}="(\d+) (\d+)/).captures.map(&:to_i)
 
-    # The bar taps once, waking the X, which sleeps again 20 s later; then it taps every few seconds. The
-    # first tap of each burst wakes the X, counted with the earlier ones from RTC memory, and each after it
-    # keeps the X awake 20 s more: a bar tapping itself like this would keep it awake and fetching for good.
+    # The bar taps once, waking the X, which sleeps again 20 s later; then it taps every 0.5 s. The first
+    # tap of each burst wakes the X, counted with the earlier ones from RTC memory, and each after it keeps
+    # the X awake 20 s more: a bar tapping itself like this would keep it awake and fetching for good. The
+    # taps it throws away while it fetches and draws a screen count too (wait_for_tap).
     # Each wake asks for a screen, which pushes the 300 s refresh back, so no timer wake's full init comes.
     it "recalibrates a bar that taps itself, counting its wakes across deep sleep, and it lets the X sleep" do
       boot_two_images do |s|
@@ -294,14 +295,18 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         s.set_faults(touch_bar_drift: { zone: 0, every_ms: 60_000 })
         s.wait(console: /Back button tapped/, since: c, timeout: 90)
         s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
-        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 3000 })
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 500 })
         s.wait(console: /Touch bar: 20 taps in/, since: c, timeout: 120)
         s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
         s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
 
         errors = s.console(c).grep(/^E: .*Touch bar: 20 taps in/)
         expect(errors.size).to eq(1)
-        expect(errors.first).to match(/\(2 wake, 18 awake, 0 menu; last awake\) - recalibrating\. touch_chip=/)
+        sources = errors.first.match(/\((\d+) wake, (\d+) awake, 0 menu, (\d+) dropped; last \w+\) - recalibrating\. /)
+        expect(sources).not_to be_nil
+        wake, _awake, dropped = sources.captures.map(&:to_i)
+        expect(wake).to be >= 2
+        expect(dropped).to be_positive
         expect(s.status["boot_count"] - boots).to eq(2)
         fetches = dev.mock.requests.drop(n).select { _1.path == "/api/display" }
         expect(fetches.map { pad_reading(_1, 0) }).to include(satisfy { |counts, lta| counts < lta })
@@ -332,7 +337,7 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         errors = s.console(c).grep(/^E: .*Touch bar: 20 taps in/)
         expect(errors.size).to eq(1)
         error = errors.first
-        expect(error).to match(/\(1 wake, 0 awake, 19 menu; last menu\) - recalibrating\. touch_chip=/)
+        expect(error).to match(/\(1 wake, 0 awake, 19 menu, 0 dropped; last menu\) - recalibrating\. touch_chip=/)
         expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
         expect(dev.mock.paths.drop(n)).to eq([]) # the menu closed without fetching
 

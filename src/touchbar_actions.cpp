@@ -51,7 +51,7 @@ static void touchbar_menu_begin(void) {
   touchbar_menu_pending_starts = 0;
 }
 
-static void count_menu_tap(void);
+static void count_menu_touches(void);
 static void recalibrate_after_menu_tap_if_released(bool menu_ending);
 
 static void touchbar_menu_end(void) {
@@ -61,11 +61,11 @@ static void touchbar_menu_end(void) {
 
 static menu_input_t touchbar_menu_read(void) {
   recalibrate_after_menu_tap_if_released(false);
+  count_menu_touches();
   touchbar_menu_pending_starts |= iqs323_task_take_touch_starts();
   for (uint8_t channel = 0; channel < 3; channel++) {
     if (!(touchbar_menu_pending_starts & (1 << channel))) continue;
     touchbar_menu_pending_starts &= ~(1 << channel);
-    count_menu_tap();
     switch (channel) {
     case 0:
       return menu_input_t::UP;
@@ -163,14 +163,15 @@ static void touchbar_locked_wake(void) {
 }
 
 // 20 taps in 4 h likely mean the bar is touching itself, some only every 5-10 minutes.
-// A recalibration, as on a reset, stops it for a while. Menu taps count too: a bar tapping itself
-// every few seconds would otherwise keep the menu open, each tap restarting its timeout.
+// A recalibration, as on a reset, stops it for a while. Every touch counts: in the menu too (a bar
+// tapping itself every few seconds would otherwise keep it open, each tap restarting its timeout), and
+// those thrown away while the X fetches or draws, so a bar that taps fast is caught in seconds.
 #define TOUCHBAR_RECALIBRATION_TAPS     20
 #define TOUCHBAR_RECALIBRATION_WINDOW_S (4 * 3600)
 #define TOUCHBAR_RELEASE_WAIT_MS        2000 // a bar touching itself may never let go
 
 // Where a counted tap came from, for the error the recalibration stores
-enum touchbar_tap_source_t : uint8_t { TOUCHBAR_TAP_WAKE, TOUCHBAR_TAP_AWAKE, TOUCHBAR_TAP_MENU };
+enum touchbar_tap_source_t : uint8_t { TOUCHBAR_TAP_WAKE, TOUCHBAR_TAP_AWAKE, TOUCHBAR_TAP_MENU, TOUCHBAR_TAP_DROPPED };
 
 // RTC memory, so taps count across deep sleeps: when each of the taps before this one came, oldest at next_tap_slot
 RTC_DATA_ATTR static uint32_t earlier_tap_times_s[TOUCHBAR_RECALIBRATION_TAPS - 1];
@@ -205,22 +206,31 @@ static bool count_tap(touchbar_tap_source_t source) {
   if (now_s - oldest_s >= TOUCHBAR_RECALIBRATION_WINDOW_S) return false;
 
   // The window's taps: the oldest, just replaced, and the slots, which now end with this one
-  unsigned taps[3] = {0, 0, 0};
-  if (oldest_source < 3) taps[oldest_source]++;
+  unsigned taps[4] = {0, 0, 0, 0};
+  if (oldest_source < 4) taps[oldest_source]++;
   for (uint8_t slot = 0; slot < TOUCHBAR_RECALIBRATION_TAPS - 1; slot++) {
-    if (earlier_tap_sources[slot] < 3) taps[earlier_tap_sources[slot]]++;
+    if (earlier_tap_sources[slot] < 4) taps[earlier_tap_sources[slot]]++;
   }
-  static const char *const source_names[3] = {"wake", "awake", "menu"};
-  Log_error("Touch bar: %d taps in %u s (%u wake, %u awake, %u menu; last %s) - recalibrating. %s",
+  static const char *const source_names[4] = {"wake", "awake", "menu", "dropped"};
+  Log_error("Touch bar: %d taps in %u s (%u wake, %u awake, %u menu, %u dropped; last %s) - recalibrating. %s",
             TOUCHBAR_RECALIBRATION_TAPS, (unsigned)(now_s - oldest_s), taps[TOUCHBAR_TAP_WAKE],
-            taps[TOUCHBAR_TAP_AWAKE], taps[TOUCHBAR_TAP_MENU], source_names[source],
+            taps[TOUCHBAR_TAP_AWAKE], taps[TOUCHBAR_TAP_MENU], taps[TOUCHBAR_TAP_DROPPED], source_names[source],
             iqs323_task_read_diagnostics().c_str());
   recorded_taps = 0;
   return true;
 }
 
-static void count_tap_and_recalibrate_if_too_many(touchbar_tap_source_t source) {
-  if (!count_tap(source)) return;
+// Counts `taps` taps; true if one was the TOUCHBAR_RECALIBRATION_TAPS-th
+static bool count_taps(touchbar_tap_source_t source, uint16_t taps) {
+  bool fired = false;
+  while (taps-- > 0) {
+    if (count_tap(source)) fired = true;
+  }
+  return fired;
+}
+
+static void count_taps_and_recalibrate_if_too_many(touchbar_tap_source_t source, uint16_t taps) {
+  if (!count_taps(source, taps)) return;
   wait_for_touchbar_release();
   iqs323_task_reinit();
 }
@@ -230,8 +240,8 @@ static void count_tap_and_recalibrate_if_too_many(touchbar_tap_source_t source) 
 static bool menu_recalibration_pending = false;
 static uint32_t menu_recalibration_pending_ms = 0;
 
-static void count_menu_tap(void) {
-  if (!count_tap(TOUCHBAR_TAP_MENU)) return;
+static void count_menu_touches(void) {
+  if (!count_taps(TOUCHBAR_TAP_MENU, iqs323_task_take_touch_count())) return;
   menu_recalibration_pending = true;
   menu_recalibration_pending_ms = millis();
 }
@@ -253,7 +263,11 @@ static void recalibrate_after_menu_tap_if_released(bool menu_ending) {
 // Single dispatch point for the resolved navigation intent. Returns false if the screen needs no
 // fetching: the menu closed, with the current image back up.
 static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved, touchbar_tap_source_t source) {
-  if (resolved.intent != touchbar_intent_t::NONE) count_tap_and_recalibrate_if_too_many(source);
+  // The touches since the last count: this tap's, others with it (at least one: a wake stub can miss it)
+  if (resolved.intent != touchbar_intent_t::NONE) {
+    const uint16_t touches = iqs323_task_take_touch_count();
+    count_taps_and_recalibrate_if_too_many(source, touches > 0 ? touches : 1);
+  }
   if (resolved.intent != touchbar_intent_t::NONE && !menu_tutorial_done(touchbar_menu_controls)) {
     Log_info("Touch bar used before its tutorial - showing it");
     menu_open_tutorial(touchbar_menu_controls);
@@ -313,6 +327,7 @@ static bool refresh_is_due(uint32_t screen_shown_ms, uint32_t refresh_s) {
 // comes due. Touches from before the call don't count. For streaming mode.
 static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s) {
   iqs323_task_take_touch_starts();
+  count_taps_and_recalibrate_if_too_many(TOUCHBAR_TAP_DROPPED, iqs323_task_take_touch_count());
   touchbar_intent_t intent = touchbar_intent_t::NONE;
   uint32_t last_touch_ms = millis();
   while (intent == touchbar_intent_t::NONE && millis() - last_touch_ms < TOUCHBAR_STAY_AWAKE_MS &&
