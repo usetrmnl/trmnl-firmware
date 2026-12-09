@@ -1,8 +1,7 @@
 #pragma once
 
-// TRMNL X QA: powers the panel up 30 times and fails the unit if the TPS65185 is slow to report
-// power good on any try. Returns true on PASS. The result stays on screen and goes to the server
-// log; a panel that never powers up draws nothing.
+// TRMNL X QA: up to 30 panel power-ups, FAIL at the first one over 60 s to power good.
+// Returns true on PASS; the result stays on screen and goes to the server log.
 bool checkPanelPower(void);
 
 // Override per build, e.g. PLATFORMIO_BUILD_FLAGS='-D QA_NETWORK_SSID=\"MY_QA\"' pio run -e TRMNL_X
