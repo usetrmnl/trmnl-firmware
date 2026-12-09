@@ -886,6 +886,7 @@
           param: 'hostname',
           label: 'Name on your network',
           placeholder: 'trmnl-living-room',
+          noTextAssist: true,
           hint: 'Letters, numbers and hyphens. Leave empty for the default (trmnl-xxxx).',
           fallback: 'Default',
           error: function (value) {
@@ -903,6 +904,7 @@
           param: 'ntpServer1',
           label: 'NTP server',
           placeholder: 'time.nist.gov',
+          noTextAssist: true,
           hint: 'Leave empty to use time.google.com.',
           fallback: 'time.google.com'
         }
@@ -1443,6 +1445,13 @@
         input.id = 'set-' + page.id;
         input.type = setting.type || 'text';
         input.placeholder = setting.placeholder;
+        if (setting.noTextAssist) {
+          // Stop iOS from capitalizing, correcting or spell-checking names typed here.
+          input.setAttribute('autocapitalize', 'none');
+          input.setAttribute('autocorrect', 'off');
+          input.setAttribute('autocomplete', 'off');
+          input.spellcheck = false;
+        }
         var label = view.querySelector('label');
         label.htmlFor = input.id;
         label.textContent = setting.label;

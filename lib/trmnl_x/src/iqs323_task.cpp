@@ -61,6 +61,8 @@ static touchbar_snapshot_t g_wake_stub_snapshot = {
 static bool g_wake_stub_snapshot_valid = false;
 // Channels (bit n: channel n) whose touch started since iqs323_task_take_touch_starts(), under iqs323_mutex
 static uint8_t g_touch_starts = 0;
+// Touch starts since iqs323_task_take_touch_count(), each one (g_touch_starts merges repeats), under iqs323_mutex
+static uint16_t g_touch_count = 0;
 
 // Sole accessor of the IQS323 object; other files use the snapshot/request API below.
 IQS323 iqs323;
@@ -313,6 +315,9 @@ static void iqs323_publish_snapshot(void)
     if (g_touchbar_snapshot.ch0_touch && !before.ch0_touch) g_touch_starts |= 1 << 0;
     if (g_touchbar_snapshot.ch1_touch && !before.ch1_touch) g_touch_starts |= 1 << 1;
     if (g_touchbar_snapshot.ch2_touch && !before.ch2_touch) g_touch_starts |= 1 << 2;
+    g_touch_count += (g_touchbar_snapshot.ch0_touch && !before.ch0_touch) +
+                     (g_touchbar_snapshot.ch1_touch && !before.ch1_touch) +
+                     (g_touchbar_snapshot.ch2_touch && !before.ch2_touch);
 
     // Streaming mode publishes on every RDY, so only its touch changes are worth a line
     if (!fast_poll_requested ||
@@ -325,6 +330,39 @@ static void iqs323_publish_snapshot(void)
     }
 
     g_touchbar_snapshot.last_updated_ms = millis();
+}
+
+static uint16_t little_endian_word(const uint8_t *bytes) { return bytes[0] | (bytes[1] << 8); }
+
+String iqs323_task_read_diagnostics(void)
+{
+    if (current_state != IQS323_TASK_STATE_RUNNING || i2c_locked || iqs323_mutex == NULL ||
+        xSemaphoreTake(iqs323_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return "";
+    }
+    uint8_t version[6] = {0};    // 0x00 product, 0x01 major, 0x02 minor
+    uint8_t readings[18] = {0};  // 0x10 status, 0x11 gestures, 0x12 slider, 0x13-0x18 counts and LTA per channel
+    uint8_t hardware_id[2] = {0};
+    uint8_t calibration[3][4] = {{0}}; // 0x38/0x48/0x58 ATI multipliers and dividers, then compensation
+    iqs323.readRandomBytes(IQS323_MM_PROD_NUM, sizeof(version), version, RESTART);
+    iqs323.readRandomBytes(IQS323_MM_SYSTEM_STATUS, sizeof(readings), readings, RESTART);
+    iqs323.readRandomBytes(IQS323_MM_S0_ATI_MULTI_SELECTION, 4, calibration[0], RESTART);
+    iqs323.readRandomBytes(IQS323_MM_S1_ATI_MULTI_SELECTION, 4, calibration[1], RESTART);
+    iqs323.readRandomBytes(IQS323_MM_S2_ATI_MULTI_SELECTION, 4, calibration[2], RESTART);
+    iqs323.readRandomBytes(IQS323_MM_HARDWARE_ID, sizeof(hardware_id), hardware_id, STOP);
+    xSemaphoreGive(iqs323_mutex);
+
+    char diagnostics[200];
+    int length = snprintf(diagnostics, sizeof(diagnostics), "touch_chip=\"%x %u %u.%u\", touch_status=%u",
+                          little_endian_word(hardware_id), little_endian_word(version), little_endian_word(version + 2),
+                          little_endian_word(version + 4), little_endian_word(readings));
+    for (uint8_t channel = 0; channel < 3 && length < (int)sizeof(diagnostics); channel++) {
+        const uint8_t *counts_and_lta = readings + 6 + channel * 4;
+        length += snprintf(diagnostics + length, sizeof(diagnostics) - length, ", touch%u=\"%u %u %u %u\"", channel,
+                           little_endian_word(counts_and_lta), little_endian_word(counts_and_lta + 2),
+                           little_endian_word(calibration[channel]), little_endian_word(calibration[channel] + 2));
+    }
+    return String(diagnostics);
 }
 
 void iqs323_task_read_snapshot(touchbar_snapshot_t *out)
@@ -351,6 +389,17 @@ uint8_t iqs323_task_take_touch_starts(void)
         starts = 0; // left for the next call
     }
     return starts;
+}
+
+uint16_t iqs323_task_take_touch_count(void)
+{
+    uint16_t count = 0; // left for the next call without the mutex
+    if (iqs323_mutex != NULL && xSemaphoreTake(iqs323_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        count = g_touch_count;
+        g_touch_count = 0;
+        xSemaphoreGive(iqs323_mutex);
+    }
+    return count;
 }
 
 bool iqs323_task_read_wake_stub_snapshot(touchbar_snapshot_t *out)
