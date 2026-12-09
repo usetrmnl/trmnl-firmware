@@ -254,7 +254,7 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
         before_reinit = s.console(c).take_while { !_1.include?("IQS323 Task: Reinit requested") }
         expect(before_reinit.grep(/publish snapshot/).last).to match(/ch2=0/)
-        recalibrations = s.console(c).grep(/^E: .*Touch bar: 20 taps in \d+ s - recalibrating. touch_chip=.*touch2="/)
+        recalibrations = s.console(c).grep(/^E: .*Touch bar: 20 taps in \d+ s \(\d+ wake, \d+ awake, 0 menu; last awake\) - recalibrating. touch_chip=.*touch2="/)
         expect(recalibrations.size).to eq(1)
         s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
         dev.mock.next_request("/api/display", timeout: 30) { s.touch("right", ms: 150) }

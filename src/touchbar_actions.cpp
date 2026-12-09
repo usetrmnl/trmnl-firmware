@@ -51,13 +51,21 @@ static void touchbar_menu_begin(void) {
   touchbar_menu_pending_starts = 0;
 }
 
-static void touchbar_menu_end(void) { iqs323_task_set_streaming_mode(false); }
+static void count_menu_tap(void);
+static void recalibrate_after_menu_tap_if_released(bool menu_ending);
+
+static void touchbar_menu_end(void) {
+  recalibrate_after_menu_tap_if_released(true);
+  iqs323_task_set_streaming_mode(false);
+}
 
 static menu_input_t touchbar_menu_read(void) {
+  recalibrate_after_menu_tap_if_released(false);
   touchbar_menu_pending_starts |= iqs323_task_take_touch_starts();
   for (uint8_t channel = 0; channel < 3; channel++) {
     if (!(touchbar_menu_pending_starts & (1 << channel))) continue;
     touchbar_menu_pending_starts &= ~(1 << channel);
+    count_menu_tap();
     switch (channel) {
     case 0:
       return menu_input_t::UP;
@@ -155,13 +163,18 @@ static void touchbar_locked_wake(void) {
 }
 
 // 20 taps in 4 h likely mean the bar is touching itself, some only every 5-10 minutes.
-// A recalibration, as on a reset, stops it for a while.
+// A recalibration, as on a reset, stops it for a while. Menu taps count too: a bar tapping itself
+// every few seconds would otherwise keep the menu open, each tap restarting its timeout.
 #define TOUCHBAR_RECALIBRATION_TAPS     20
 #define TOUCHBAR_RECALIBRATION_WINDOW_S (4 * 3600)
 #define TOUCHBAR_RELEASE_WAIT_MS        2000 // a bar touching itself may never let go
 
+// Where a counted tap came from, for the error the recalibration stores
+enum touchbar_tap_source_t : uint8_t { TOUCHBAR_TAP_WAKE, TOUCHBAR_TAP_AWAKE, TOUCHBAR_TAP_MENU };
+
 // RTC memory, so taps count across deep sleeps: when each of the taps before this one came, oldest at next_tap_slot
 RTC_DATA_ATTR static uint32_t earlier_tap_times_s[TOUCHBAR_RECALIBRATION_TAPS - 1];
+RTC_DATA_ATTR static uint8_t earlier_tap_sources[TOUCHBAR_RECALIBRATION_TAPS - 1];
 RTC_DATA_ATTR static uint8_t next_tap_slot = 0;
 RTC_DATA_ATTR static uint8_t recorded_taps = 0; // up to TOUCHBAR_RECALIBRATION_TAPS - 1
 
@@ -176,29 +189,71 @@ static void wait_for_touchbar_release(void) {
   }
 }
 
-static void count_tap_and_recalibrate_if_too_many(void) {
+// True on the TOUCHBAR_RECALIBRATION_TAPS-th tap in TOUCHBAR_RECALIBRATION_WINDOW_S, with the error stored
+static bool count_tap(touchbar_tap_source_t source) {
   const uint32_t now_s = esp_rtc_get_time_us() / 1000000;
   const uint32_t oldest_s = earlier_tap_times_s[next_tap_slot];
+  const uint8_t oldest_source = earlier_tap_sources[next_tap_slot];
   earlier_tap_times_s[next_tap_slot] = now_s;
+  earlier_tap_sources[next_tap_slot] = source;
   next_tap_slot = (next_tap_slot + 1) % (TOUCHBAR_RECALIBRATION_TAPS - 1);
   if (recorded_taps < TOUCHBAR_RECALIBRATION_TAPS - 1) {
     recorded_taps++;
-    return;
+    return false;
   }
   // The RTC clock restarts on power-on: an older time from before it underflows and never counts
-  if (now_s - oldest_s >= TOUCHBAR_RECALIBRATION_WINDOW_S) return;
+  if (now_s - oldest_s >= TOUCHBAR_RECALIBRATION_WINDOW_S) return false;
 
-  Log_error("Touch bar: %d taps in %u s - recalibrating. %s", TOUCHBAR_RECALIBRATION_TAPS, (unsigned)(now_s - oldest_s),
+  // The window's taps: the oldest, just replaced, and the slots, which now end with this one
+  unsigned taps[3] = {0, 0, 0};
+  if (oldest_source < 3) taps[oldest_source]++;
+  for (uint8_t slot = 0; slot < TOUCHBAR_RECALIBRATION_TAPS - 1; slot++) {
+    if (earlier_tap_sources[slot] < 3) taps[earlier_tap_sources[slot]]++;
+  }
+  static const char *const source_names[3] = {"wake", "awake", "menu"};
+  Log_error("Touch bar: %d taps in %u s (%u wake, %u awake, %u menu; last %s) - recalibrating. %s",
+            TOUCHBAR_RECALIBRATION_TAPS, (unsigned)(now_s - oldest_s), taps[TOUCHBAR_TAP_WAKE],
+            taps[TOUCHBAR_TAP_AWAKE], taps[TOUCHBAR_TAP_MENU], source_names[source],
             iqs323_task_read_diagnostics().c_str());
+  recorded_taps = 0;
+  return true;
+}
+
+static void count_tap_and_recalibrate_if_too_many(touchbar_tap_source_t source) {
+  if (!count_tap(source)) return;
   wait_for_touchbar_release();
   iqs323_task_reinit();
-  recorded_taps = 0;
+}
+
+// The menu tap that fires it may start a hold to confirm, which reads only select_down until it ends, so
+// the recalibration waits for a later read with the bar released, or the menu's end
+static bool menu_recalibration_pending = false;
+static uint32_t menu_recalibration_pending_ms = 0;
+
+static void count_menu_tap(void) {
+  if (!count_tap(TOUCHBAR_TAP_MENU)) return;
+  menu_recalibration_pending = true;
+  menu_recalibration_pending_ms = millis();
+}
+
+static void recalibrate_after_menu_tap_if_released(bool menu_ending) {
+  if (!menu_recalibration_pending) return;
+  if (menu_ending) {
+    wait_for_touchbar_release();
+  } else {
+    touchbar_snapshot_t snap;
+    iqs323_task_read_snapshot(&snap);
+    const bool touched = snap.ch0_touch || snap.ch1_touch || snap.ch2_touch;
+    if (touched && millis() - menu_recalibration_pending_ms < TOUCHBAR_RELEASE_WAIT_MS) return;
+  }
+  menu_recalibration_pending = false;
+  iqs323_task_reinit();
 }
 
 // Single dispatch point for the resolved navigation intent. Returns false if the screen needs no
 // fetching: the menu closed, with the current image back up.
-static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved) {
-  if (resolved.intent != touchbar_intent_t::NONE) count_tap_and_recalibrate_if_too_many();
+static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved, touchbar_tap_source_t source) {
+  if (resolved.intent != touchbar_intent_t::NONE) count_tap_and_recalibrate_if_too_many(source);
   if (resolved.intent != touchbar_intent_t::NONE && !menu_tutorial_done(touchbar_menu_controls)) {
     Log_info("Touch bar used before its tutorial - showing it");
     menu_open_tutorial(touchbar_menu_controls);
@@ -282,10 +337,12 @@ void process_iqs323_data(void) {
   touchbar_resolution_t resolved = touchbar_resolve_intent();
   // The menu closed before the wake went online: a tap from here goes on with the wake like the
   // one that woke the device
-  while (!dispatch_touchbar_intent(resolved)) {
+  touchbar_tap_source_t source = TOUCHBAR_TAP_WAKE;
+  while (!dispatch_touchbar_intent(resolved, source)) {
     Log_info("Menu closed - staying awake %d s for a touch bar tap", TOUCHBAR_STAY_AWAKE_MS / 1000);
     iqs323_task_set_streaming_mode(true);
     resolved = {wait_for_tap(0, 0), false};
+    source = TOUCHBAR_TAP_AWAKE;
     iqs323_task_set_streaming_mode(false);
     if (resolved.intent == touchbar_intent_t::NONE) goToSleep();
   }
@@ -305,7 +362,7 @@ void touchbar_stay_awake(void (*show_screen)(void)) {
     special_function = SF_NONE;
     special_function_chosen = false;
     if (intent != touchbar_intent_t::NONE) {
-      bool fetch_screen = dispatch_touchbar_intent({intent, false});
+      bool fetch_screen = dispatch_touchbar_intent({intent, false}, TOUCHBAR_TAP_AWAKE);
       iqs323_task_set_streaming_mode(true); // the menu turns it off when it closes
       if (!fetch_screen) continue;
     } else {
