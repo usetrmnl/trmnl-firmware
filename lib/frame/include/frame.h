@@ -2,8 +2,11 @@
 
 #include <stdint.h>
 
-// Power up the Frame's panel, I/O expanders and LED
+// Start the Frame's I2C bus, I/O expanders and LED, and log the battery. Fast (about 0.1 s).
 void frameInit(void);
+
+// Power up the Frame's panel: its rails, PMICs, SPI and driver ICs. Takes about 4 s.
+void framePanelPowerOn(void);
 
 // Power down the Frame's peripherals and arm a timer wakeup in sleepSeconds, before deep sleep
 void frameDeepSleep(uint32_t sleepSeconds);

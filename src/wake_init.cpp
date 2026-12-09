@@ -113,6 +113,11 @@ void openPreferences(void) {
 
 #ifndef BOARD_TRMNL_X
 void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
+#ifdef BOARD_TRMNL_FRAME
+  // Before the button, so the LED lights during a long hold (the panel powers up after it)
+  frameInit();
+#endif // BOARD_TRMNL_FRAME
+
   bool double_click = false;
   if (wake.gpio) {
     Log_info("GPIO wakeup detected (%d)", wake.reason);
@@ -125,9 +130,9 @@ void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
   }
 
 #ifdef BOARD_TRMNL_FRAME
-  // The Frame's panel, expanders and LED: after the button, as powering them up takes about 4 s
-  // and the wake's press is read as one that ended only within 2 s of boot (button.cpp)
-  frameInit();
+  // After the button, as powering up the panel takes about 4 s and the wake's press is read as
+  // one that ended only within 2 s of boot (button.cpp)
+  framePanelPowerOn();
 #endif // BOARD_TRMNL_FRAME
 
   // After the button: the SCD41's sample wait is a light sleep, which overwrites the wakeup cause

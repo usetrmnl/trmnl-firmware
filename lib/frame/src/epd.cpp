@@ -281,6 +281,13 @@ void frameInit(void) {
   FrameLEDInit(); // Needs the I2C & expander power working
   FrameLEDSet(LED_GREEN, 128); // Green to indicate the device is powered up
 
+  // Read battery before starting WiFi (shows state at wake-up)
+  BatteryStatus bat = batteryRead();
+  batteryLog(bat);
+} /* frameInit() */
+
+// Power up the panel: its rails, PMICs, SPI and driver ICs. Takes about 4 s.
+void framePanelPowerOn(void) {
   expander2.write1(12, LOW);      // test
   expander2.pinMode1(12, OUTPUT); // test
   pinMode(PMIC_PG, INPUT);        // PG io 26
@@ -402,15 +409,11 @@ void frameInit(void) {
   // Initialize EPD driver ICs
   Log_info("\n========== Initializing EPD ==========\n");
 
-  // Read battery before starting WiFi (shows state at wake-up)
-  BatteryStatus bat = batteryRead();
-  batteryLog(bat);
-
   FrameLEDSet(LED_BLUE, 128); // Blue to indicate the initialization is done and it's communicating
 
   // Initialize SD card
   // FrameSDInit();
-} /* frameInit() */
+} /* framePanelPowerOn() */
 /**
  * @brief Set EPD reset pin level
  */
