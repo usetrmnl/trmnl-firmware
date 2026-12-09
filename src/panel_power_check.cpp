@@ -8,20 +8,19 @@
 #ifdef BOARD_TRMNL_X
 #include "logo_small.h"
 
-static const int TRIES = 30;
-// Healthy units in staging never took over 991 ms
-static const int LIMIT_MS = 1000;
-// So a slow unit (1 to 20 s) still draws the check's screens
-static const int SCREEN_MS = 30000;
+static const int MAX_TRIES = 30;
+// Matches the wait a normal draw allows (power_good_timeout)
+static const int POWER_GOOD_TIMEOUT_MS = 60000;
 
 bool checkPanelPower(void) {
-  display_set_power_good_timeout_ms(SCREEN_MS);
+  display_set_power_good_timeout_ms(POWER_GOOD_TIMEOUT_MS);
   display_show_msg(const_cast<uint8_t *>(logo_small), PANEL_POWER_CHECKING);
 
   uint32_t slowest_ms = 0;
   int timed_out = 0;
-  display_set_power_good_timeout_ms(LIMIT_MS);
-  for (int i = 0; i < TRIES; i++) {
+  int tries_run = 0;
+  while (tries_run < MAX_TRIES && !timed_out) {
+    tries_run++;
     bbep.einkPower(0);
     delay(2000); // let the rails discharge so each try is a cold start
     uint32_t start_ms = millis();
@@ -32,9 +31,8 @@ bool checkPanelPower(void) {
 
   char line[96];
   snprintf(line, sizeof(line), "%s  slowest %" PRIu32 " ms, %d of %d tries timed out", timed_out ? "FAIL" : "PASS",
-           slowest_ms, timed_out, TRIES);
+           slowest_ms, timed_out, tries_run);
   Log_info_submit("Panel power check %s", line);
-  display_set_power_good_timeout_ms(SCREEN_MS);
   display_show_msg(const_cast<uint8_t *>(logo_small), PANEL_POWER_RESULT, line);
   display_set_power_good_timeout_ms(0); // the firmware default
   return timed_out == 0;

@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
-# The TRMNL X panel power check (src/panel_power_check.cpp): 30 panel power-ups, a FAIL when the
-# TPS65185 takes over 1 s to report power good on any of them. It runs on the
-# factory first boot, before shipment mode, and on a reset near the TRMNL_QA network.
+# src/panel_power_check.cpp: up to 30 panel power-ups, FAIL at the first one over 60 s to power good.
+# Runs on the factory first boot, before shipment mode, and on a reset near the TRMNL_QA network.
 
 RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
   fixture(:shipped) { TrmnlX::ShippedX.new }
