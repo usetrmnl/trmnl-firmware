@@ -113,11 +113,6 @@ void openPreferences(void) {
 
 #ifndef BOARD_TRMNL_X
 void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
-#ifdef BOARD_TRMNL_FRAME
-  // Before the button, so the LED lights during a long hold (the panel powers up after it)
-  frameInit();
-#endif // BOARD_TRMNL_FRAME
-
   bool double_click = false;
   if (wake.gpio) {
     Log_info("GPIO wakeup detected (%d)", wake.reason);
