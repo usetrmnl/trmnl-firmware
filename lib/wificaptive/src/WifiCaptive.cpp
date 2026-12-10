@@ -423,20 +423,31 @@ void WifiCaptive::readWifiCredentials() {
   Preferences preferences;
   preferences.begin("wificaptive", true);
 
+  // getString() logs an error for every missing key, and each error line blocks on the UART for
+  // several ms. Empty slots have no keys (writeWifiCredentials() removes them), and slots saved by
+  // older firmware may lack the newer keys, so only read the keys that exist.
+  auto readString = [&preferences](const char *key) {
+    return preferences.isKey(key) ? preferences.getString(key, "") : String();
+  };
+
   for (int i = 0; i < WIFI_MAX_SAVED_CREDS; i++) {
+    if (!preferences.isKey(WIFI_SSID_KEY(i))) {
+      _savedWifis[i] = WifiCredentials{};
+      continue;
+    }
     _savedWifis[i].ssid = preferences.getString(WIFI_SSID_KEY(i), "");
-    _savedWifis[i].pswd = preferences.getString(WIFI_PSWD_KEY(i), "");
+    _savedWifis[i].pswd = readString(WIFI_PSWD_KEY(i));
     _savedWifis[i].is5GHz = preferences.getBool(WIFI_5GHZ_KEY(i), false);
     _savedWifis[i].isEnterprise = preferences.getBool(WIFI_ENT_KEY(i), false);
-    _savedWifis[i].username = preferences.getString(WIFI_USERNAME_KEY(i), "");
-    _savedWifis[i].identity = preferences.getString(WIFI_IDENTITY_KEY(i), "");
+    _savedWifis[i].username = readString(WIFI_USERNAME_KEY(i));
+    _savedWifis[i].identity = readString(WIFI_IDENTITY_KEY(i));
     // Load static IP settings
     _savedWifis[i].useStaticIP = preferences.getBool(WIFI_USE_STATIC_KEY(i), false);
-    _savedWifis[i].staticIP = preferences.getString(WIFI_STATIC_IP_KEY(i), "");
-    _savedWifis[i].gateway = preferences.getString(WIFI_STATIC_GW_KEY(i), "");
-    _savedWifis[i].subnet = preferences.getString(WIFI_STATIC_SN_KEY(i), "");
-    _savedWifis[i].dns1 = preferences.getString(WIFI_STATIC_DNS1_KEY(i), "");
-    _savedWifis[i].dns2 = preferences.getString(WIFI_STATIC_DNS2_KEY(i), "");
+    _savedWifis[i].staticIP = readString(WIFI_STATIC_IP_KEY(i));
+    _savedWifis[i].gateway = readString(WIFI_STATIC_GW_KEY(i));
+    _savedWifis[i].subnet = readString(WIFI_STATIC_SN_KEY(i));
+    _savedWifis[i].dns1 = readString(WIFI_STATIC_DNS1_KEY(i));
+    _savedWifis[i].dns2 = readString(WIFI_STATIC_DNS2_KEY(i));
   }
 
   int idx = preferences.getInt(WIFI_LAST_INDEX, 0);
