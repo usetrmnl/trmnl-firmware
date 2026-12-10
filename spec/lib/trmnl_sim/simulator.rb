@@ -300,8 +300,6 @@ module TrmnlSim
     #   modem_unresponsive: bool
     #   modem_at_errors: ["AT+CWMODE", ...] (TRMNL X: answer ERROR to these commands)
     #   touch_bar: "reset" | "lockup" | "ati_error" (TRMNL X IQS323)
-    #   touch_bar_drift: {zone (0 left, 1 middle, 2 right), every_ms, touch_ms (default 100)} (TRMNL X:
-    #                    the pad taps itself every every_ms until the IQS323 is reset or re-tuned)
     #   gauge_reset: true (TRMNL X BQ27427 power-on reset, once, when set)
     #   chip_temp_c: die temperature the ESP32-C3's sensor reads (default 25)
     def set_faults(faults = {}, **kw)

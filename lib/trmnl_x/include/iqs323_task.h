@@ -201,12 +201,6 @@ void iqs323_task_read_snapshot(touchbar_snapshot_t *out);
 uint8_t iqs323_task_take_touch_starts(void);
 
 /**
- * @brief How many touches started since the last call, and clears the count: each one, where
- * iqs323_task_take_touch_starts() merges repeats on a channel into its bit.
- */
-uint16_t iqs323_task_take_touch_count(void);
-
-/**
  * @brief Copies out the snapshot as it was at wake-stub validation time, not live
  * state. Returns false (all-clear) if this boot wasn't a GPIO wakeup.
  */

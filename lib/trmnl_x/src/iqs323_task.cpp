@@ -61,8 +61,6 @@ static touchbar_snapshot_t g_wake_stub_snapshot = {
 static bool g_wake_stub_snapshot_valid = false;
 // Channels (bit n: channel n) whose touch started since iqs323_task_take_touch_starts(), under iqs323_mutex
 static uint8_t g_touch_starts = 0;
-// Touch starts since iqs323_task_take_touch_count(), each one (g_touch_starts merges repeats), under iqs323_mutex
-static uint16_t g_touch_count = 0;
 
 // Sole accessor of the IQS323 object; other files use the snapshot/request API below.
 IQS323 iqs323;
@@ -315,9 +313,6 @@ static void iqs323_publish_snapshot(void)
     if (g_touchbar_snapshot.ch0_touch && !before.ch0_touch) g_touch_starts |= 1 << 0;
     if (g_touchbar_snapshot.ch1_touch && !before.ch1_touch) g_touch_starts |= 1 << 1;
     if (g_touchbar_snapshot.ch2_touch && !before.ch2_touch) g_touch_starts |= 1 << 2;
-    g_touch_count += (g_touchbar_snapshot.ch0_touch && !before.ch0_touch) +
-                     (g_touchbar_snapshot.ch1_touch && !before.ch1_touch) +
-                     (g_touchbar_snapshot.ch2_touch && !before.ch2_touch);
 
     // Streaming mode publishes on every RDY, so only its touch changes are worth a line
     if (!fast_poll_requested ||
@@ -389,17 +384,6 @@ uint8_t iqs323_task_take_touch_starts(void)
         starts = 0; // left for the next call
     }
     return starts;
-}
-
-uint16_t iqs323_task_take_touch_count(void)
-{
-    uint16_t count = 0; // left for the next call without the mutex
-    if (iqs323_mutex != NULL && xSemaphoreTake(iqs323_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        count = g_touch_count;
-        g_touch_count = 0;
-        xSemaphoreGive(iqs323_mutex);
-    }
-    return count;
 }
 
 bool iqs323_task_read_wake_stub_snapshot(touchbar_snapshot_t *out)
