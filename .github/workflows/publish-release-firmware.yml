@@ -35,6 +35,12 @@ on:
         description: "Build TRMNL_X"
         type: boolean
         default: true
+      # Off by default until env:trmnl_frame drops its dev flags and core has a
+      # trmnl_frame FlashModel (the admin API rejects unknown models)
+      build_trmnl_frame:
+        description: "Build trmnl_frame (Frame)"
+        type: boolean
+        default: false
       build_TRMNL_7inch5_OG_DIY_Kit:
         description: "Build TRMNL_7inch5_OG_DIY_Kit (BYOD)"
         type: boolean
@@ -188,6 +194,7 @@ jobs:
             [trmnl]=trmnl_og
             [trmnl_4clr]=trmnl_bwry
             [TRMNL_X]=trmnl_x
+            [trmnl_frame]=trmnl_frame
             [TRMNL_7inch5_OG_DIY_Kit]=byod/seeed_OG_DIY_Kit
             [seeed_xiao_esp32c3]=byod/seeed_xiao_esp32c3
             [seeed_reTerminal_E1001]=byod/seeed_E1001
@@ -202,7 +209,7 @@ jobs:
             [TRMNL_X_LILYGO_T5PRO]=byod/lilygo_t5pro
           )
           # S3 prefixes that get OTA updates; all others (BYOD) are flash-only
-          OTA_SLUGS=" trmnl_og trmnl_x trmnl_bwry "
+          OTA_SLUGS=" trmnl_og trmnl_x trmnl_bwry trmnl_frame "
           # PlatformIO env -> suffix for variant builds published under another
           # env's model; it goes on the S3 filename and the release version, so
           # the variant gets its own FlashFirmware record beside the base build
