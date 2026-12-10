@@ -22,6 +22,12 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
     end
   end
 
+  it "fails a unit whose panel powers up on every try, but too slowly to finish in 3 minutes" do
+    TrmnlX.sim(erase: true, faults: { panel_power_good_delay_ms: 10_000 }) do |s|
+      expect(s.wait_for_console(/\[PANEL\] Power check (passed|FAILED)/, timeout: 600)).to include("FAILED")
+    end
+  end
+
   it "runs on a reset near the TRMNL_QA network, sleeps with the result on screen, then checks in on its timer" do
     dev.reset
     dev.boot(networks:) do |s|
