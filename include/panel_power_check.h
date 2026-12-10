@@ -1,6 +1,7 @@
 #pragma once
 
-// TRMNL X QA: up to 30 panel power-ups, FAIL at the first one over 60 s to power good.
+// TRMNL X QA: up to 30 panel power-ups, FAIL at the first one over 60 s to power good
+// or when the tries pass 3 minutes in all.
 // Returns true on PASS; the result stays on screen and goes to the server log.
 bool checkPanelPower(void);
 

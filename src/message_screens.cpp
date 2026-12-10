@@ -38,7 +38,7 @@ static void draw_modem_flashing_message(void) {
 static void draw_panel_power_checking_message(void) {
   draw_centered_line("Checking panel power...", 430);
   draw_centered_line("This takes about 1 minute.", 500);
-  draw_centered_line("Still here after 3 minutes: the unit FAILED.", 570);
+  draw_centered_line("Still here after 5 minutes: the unit FAILED.", 570);
 }
 
 static void draw_panel_power_result_message(const char *message_text) {

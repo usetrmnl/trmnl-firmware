@@ -297,6 +297,7 @@ module TrmnlSim
     #                "spiffs", ...), range: [start, end], nth, cut ("before" | "torn" | "after")}
     #   i2c_absent: [0x55, ...]
     #   panel_busy_stuck: bool
+    #   panel_power_good_delay_ms: ms after each power-up before the TRMNL X PMIC reports power good
     #   modem_unresponsive: bool
     #   modem_at_errors: ["AT+CWMODE", ...] (TRMNL X: answer ERROR to these commands)
     #   touch_bar: "reset" | "lockup" | "ati_error" (TRMNL X IQS323)

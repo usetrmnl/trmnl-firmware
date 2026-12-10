@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# src/panel_power_check.cpp: up to 30 panel power-ups, FAIL at the first one over 60 s to power good.
-# Runs on the factory first boot, before shipment mode, and on a reset near the TRMNL_QA network.
+# src/panel_power_check.cpp: up to 30 panel power-ups, FAIL at the first one over 60 s to power good
+# or when the tries pass 3 minutes in all.
 
 RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
   fixture(:shipped) { TrmnlX::ShippedX.new }
@@ -19,6 +19,12 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
       s.wait_for_console(/\[PANEL\] Power check FAILED/, timeout: 300)
       s.wait(state: "deep_sleep", timeout: 60)
       expect(s.console(0).join("\n")).not_to match(/shipment mode/)
+    end
+  end
+
+  it "fails a unit whose panel powers up on every try, but too slowly to finish in 3 minutes" do
+    TrmnlX.sim(erase: true, faults: { panel_power_good_delay_ms: 10_000 }) do |s|
+      expect(s.wait_for_console(/\[PANEL\] Power check (passed|FAILED)/, timeout: 600)).to include("FAILED")
     end
   end
 
