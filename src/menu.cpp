@@ -26,6 +26,7 @@
 #include "messages.h"
 
 #define MENU_TIMEOUT_MS       15000
+#define MENU_MAX_OPEN_MS      120000 // a touch bar tapping itself would otherwise keep a menu open for good
 #define MENU_POLL_INTERVAL_MS 20
 
 // The control scheme of the menu that is open
@@ -231,7 +232,7 @@ static void menu_move_arrow(int count, int old_selected, int new_selected) {
 }
 
 // Shows a menu screen and runs it until an item is chosen: UP/DOWN move the arrow, SELECT chooses.
-// Returns the chosen index, or -1 after timeout_ms without input.
+// Returns the chosen index, or -1 after timeout_ms without input or MENU_MAX_OPEN_MS in all.
 // `replace`: clear the menu on the screen instead of drawing over the image.
 // `body`: lines of text above the items (see menu_view_t).
 // `selected`: the item the arrow starts on.
@@ -246,8 +247,9 @@ static int run_menu_screen(const char *const *labels, int count, bool replace, c
   }
 
   int chosen = -1;
-  unsigned long last_input = millis();
-  while (millis() - last_input < timeout_ms) {
+  const unsigned long shown = millis();
+  unsigned long last_input = shown;
+  while (millis() - last_input < timeout_ms && millis() - shown < MENU_MAX_OPEN_MS) {
     delay(MENU_POLL_INTERVAL_MS);
     menu_input_t input = menu_controls->read();
     if (input == menu_input_t::NONE) continue;

@@ -311,6 +311,26 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         expect(dev.mock.paths.drop(fetched)).to eq([])
       end
     end
+
+    # The menu's 15 s timeout restarts on every input (run_menu_screen, src/menu.cpp), so a bar tapping
+    # itself every few seconds would keep it open; MENU_MAX_OPEN_MS closes it after 2 minutes in all.
+    it "closes the menu on a bar that taps itself in it, after 2 minutes" do
+      boot_two_images do |s, _one, two|
+        n = dev.mock.cursor
+        c = s.status["console_total"]
+        s.touch("center", ms: 150)
+        s.wait(console: /menu_show_screen end/, since: c, timeout: 30)
+        opened = s.status["sim_time_s"]
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 3000 })
+        s.wait(console: /Menu: timeout - closing/, since: c, timeout: 180)
+        expect(s.status["sim_time_s"] - opened).to be_within(10).of(120)
+        s.clear_faults
+        s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
+
+        expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+        expect(dev.mock.paths.drop(n)).to eq([])
+      end
+    end
   end
 
   describe "MainMenu" do
