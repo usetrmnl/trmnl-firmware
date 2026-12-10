@@ -11,7 +11,7 @@
 #ifndef __COMM_H__
 #define __COMM_H__
 
-#endif // #ifndef __COMM_H__
+#include <stdint.h>
 
 #ifdef __COMM_C__
 #define __COMM_EXTERN__
@@ -43,3 +43,5 @@ __COMM_EXTERN__ unsigned char getGpioLevel(unsigned char pinNumber);
 
 __COMM_EXTERN__ void set_ESP32_GpioLevel(uint8_t pinState);
 __COMM_EXTERN__ void setGpioLevel_EXPANDER_2(unsigned char pinNumber, unsigned char voltageLevel);
+
+#endif // #ifndef __COMM_H__

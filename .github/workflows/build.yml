@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  # The firmware itself is built by the integration jobs, one env each, before they test it.
+  # The firmware itself is built by the integration jobs, one env each, before they test it,
+  # and by build-only for envs without specs.
   build-test:
     runs-on: ubuntu-latest
 
@@ -71,6 +72,69 @@ jobs:
 
       - name: static analysis
         run: pio check --skip-packages --fail-on-defect high
+
+  # Envs the integration suite doesn't cover yet: built only, so a change that breaks their
+  # compile still fails CI.
+  build-only:
+    name: build (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [trmnl_frame]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # One PlatformIO core per env, as in integration.yml: the pioarduino and espressif32 6.x
+      # platforms install different packages under the same names.
+      - uses: actions/cache/restore@v6
+        id: packages-cache
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+          key: ${{ runner.os }}-pio-build-only-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-build-only-${{ matrix.env }}-
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.buildcache
+          key: ${{ runner.os }}-pio-build-cache-${{ matrix.env }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-pio-build-cache-${{ matrix.env }}-
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio==6.1.19
+
+      - name: Configure the PlatformIO build cache
+        run: |
+          echo "PLATFORMIO_BUILD_CACHE_DIR=$HOME/.buildcache" >> $GITHUB_ENV
+
+      - name: build (${{ matrix.env }})
+        run: pio run -e ${{ matrix.env }} -j 4
+
+      # Saved on main only, as in integration.yml.
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.packages-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+          key: ${{ runner.os }}-pio-build-only-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/.buildcache
+          key: ${{ runner.os }}-pio-build-cache-${{ matrix.env }}-${{ github.sha }}
 
   integration:
     uses: ./.github/workflows/integration.yml
