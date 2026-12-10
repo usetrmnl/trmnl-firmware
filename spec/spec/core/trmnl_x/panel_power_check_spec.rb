@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # src/panel_power_check.cpp: up to 30 panel power-ups, FAIL at the first one over 60 s to power good
-# or when the tries pass 3 minutes in all.
+# or when the tries pass 3 minutes in all. Runs only on a power-on near TRMNL_QA, not on the factory first boot.
 
 RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
   fixture(:shipped) { TrmnlX::ShippedX.new }
@@ -9,22 +9,17 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
 
   let(:networks) { [{ ssid: TrmnlX::SSID_24 }, { ssid: TrmnlX::SSID_5, channel: 36 }, { ssid: "TRMNL_QA" }] }
 
-  it "passes on the factory first boot, then ships" do
-    console = shipped.factory_console.join("\n")
-    expect(console.index("[PANEL] Power check passed")).to be < console.index("Entering shipment mode")
-  end
-
-  it "keeps a unit whose panel never powers up out of shipment mode" do
+  it "does not run on the factory first boot, so a unit whose panel never powers up still ships" do
     TrmnlX.sim(erase: true, faults: { panel_busy_stuck: true }) do |s|
-      s.wait_for_console(/\[PANEL\] Power check FAILED/, timeout: 300)
-      s.wait(state: "deep_sleep", timeout: 60)
-      expect(s.console(0).join("\n")).not_to match(/shipment mode/)
+      s.wait_for_console(/Waiting for USB plug-off to enter shipment mode/, timeout: 300)
+      expect(s.console(0).join("\n")).not_to match(/\[PANEL\]|Panel power check/)
     end
   end
 
   it "fails a unit whose panel powers up on every try, but too slowly to finish in 3 minutes" do
-    TrmnlX.sim(erase: true, faults: { panel_power_good_delay_ms: 10_000 }) do |s|
-      expect(s.wait_for_console(/\[PANEL\] Power check (passed|FAILED)/, timeout: 600)).to include("FAILED")
+    dev.reset
+    dev.boot(networks:, faults: { panel_power_good_delay_ms: 10_000 }) do |s|
+      expect(s.wait_for_console(/Panel power check (PASS|FAIL)/, timeout: 600)).to include("FAIL")
     end
   end
 
