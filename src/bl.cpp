@@ -2,9 +2,11 @@
 #include <ArduinoLog.h>
 #include <app_logger.h>
 #include <bl.h>
+#include <cached_images.h>
 #include <display.h>
 #include <display_session.h>
 #include <globals.h>
+#include <home_assistant.h>
 #include <request_handling.h>
 #include <setup_session.h>
 #include <sleep_session.h>
@@ -22,6 +24,13 @@ void frameInit(void);
 
 // Fetches the screen from /api/display, shows it (or the error), then handles what the response asks for
 static void showScreen(bool should_show_error_now) {
+#ifdef BOARD_TRMNL_X
+  // A webhook keeps the current image, so the playlist doesn't move on
+  if (home_assistant_send_pending()) {
+    show_last_image();
+    return;
+  }
+#endif
   https_request_err_e request_result = downloadAndShow(battery_voltage);
   Log.info("%s [%d]: request result - %s\r\n", __FILE__, __LINE__, https_request_err_str(request_result));
   showImageTooBigIfNeeded(request_result);
