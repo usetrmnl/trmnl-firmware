@@ -26,4 +26,7 @@ bool checkIfModemFlashed();
 
 bool saveModemFlashed();
 
+// trmnl.com/flash writes qa/web_flash into NVS next to the firmware; the warehouse flasher does not.
+bool checkIfFlashedFromWeb();
+
 bool enableShipmentMode();

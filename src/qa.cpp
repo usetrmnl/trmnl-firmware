@@ -88,6 +88,13 @@ bool checkIfModemFlashed() {
   return status;
 }
 
+bool checkIfFlashedFromWeb() {
+  preferencesQA.begin("qa", true);
+  bool status = preferencesQA.getBool("web_flash", false);
+  preferencesQA.end();
+  return status;
+}
+
 bool saveModemFlashed() {
   preferencesQA.begin("qa", false);
   preferencesQA.putBool("modem_flashed", true);

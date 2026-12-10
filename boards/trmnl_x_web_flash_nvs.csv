@@ -1,0 +1,3 @@
+key,type,encoding,value
+qa,namespace,,
+web_flash,data,u8,1

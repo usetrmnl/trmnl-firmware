@@ -28,6 +28,20 @@ RSpec.describe "TRMNL X panel power check", env: "TRMNL_X" do
     end
   end
 
+  it "skips the check on the factory first boot after a flash from trmnl.com/flash" do
+    Dir.mktmpdir do |dir|
+      web_flash = FileUtils.mkdir_p(File.join(dir, "TRMNL_X")).first
+      image = File.binread(TrmnlSim.merged_image(TrmnlX.build))
+      nvs = File.binread(File.expand_path("../../../../boards/trmnl_x_web_flash_nvs.bin", __dir__))
+      image[0xE000, nvs.bytesize] = nvs
+      File.binwrite(File.join(web_flash, "merged_firmware.bin"), image)
+      FileUtils.ln_s(File.join(TrmnlX.build, "merged_firmware.elf"), web_flash)
+      TrmnlX.sim(firmware: web_flash, erase: true, faults: { panel_busy_stuck: true }) do |s|
+        expect(s.wait_for_console(/\[PANEL\] Power check \w+/, timeout: 300)).to include("skipped")
+      end
+    end
+  end
+
   it "runs on a reset near the TRMNL_QA network, sleeps with the result on screen, then checks in on its timer" do
     dev.reset
     dev.boot(networks:) do |s|
