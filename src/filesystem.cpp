@@ -65,7 +65,11 @@ size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer) {
         file.close();
         return 0;
       }
-      file.readBytes((char *)buffer, size);
+      if (file.readBytes((char *)buffer, size) != size) {
+        Log_error("Short read from %s", name);
+        free(buffer);
+        return 0;
+      }
       *out_buffer = buffer;
       file.close();
       return size;

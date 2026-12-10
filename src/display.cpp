@@ -110,7 +110,11 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   } else if (refreshMode == REFRESH_PARTIAL) {
     Log_info("Have valid previous image in EPD memory, doing partial refresh");
   }
+#ifdef EP75_RESTORE_PREVIOUS_PNG
+  if (!ep75_refresh(refreshMode, wait)) return false;
+#else
   bbep.refresh(refreshMode, wait);
+#endif
     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
   bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
   return true;
@@ -265,6 +269,9 @@ void display_set_light_sleep(uint8_t enabled) {
 // Clear any ghosting on the X display by wiping it black/white many times
 void display_wipe(void) {
 #ifdef BB_EPAPER
+#ifdef EP75_RESTORE_PREVIOUS_PNG
+  ep75_forget_previous_png();
+#endif
 
 #ifdef BOARD_TRMNL_4CLR
   int refreshCount = 2;

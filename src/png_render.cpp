@@ -6,6 +6,10 @@
 #include <new>
 #include <png_render.h>
 #include <trmnl_log.h>
+#ifdef EP75_RESTORE_PREVIOUS_PNG
+#include <esp_rom_crc.h>
+#include <filesystem.h>
+#endif
 
 enum {
   PNG_1_BIT = 0,
@@ -584,6 +588,75 @@ int png_count_colors(PNG *png, const uint8_t *pData, int iDataSize) {
   Log_info("%s [%d]: png_count_colors: %d\r\n", __FILE__, __LINE__, iColors);
   return iColors;
 } /* png_count_colors() */
+
+#ifdef EP75_RESTORE_PREVIOUS_PNG
+struct PngSignature {
+  size_t size;
+  uint32_t crc;
+};
+
+// Keep only the identity across deep sleep. The cached PNG supplies the pixels.
+static RTC_DATA_ATTR PngSignature displayedPng;
+static PngSignature nextPng;
+static bool restoredPlane;
+
+void ep75_forget_previous_png() {
+  displayedPng = {};
+  nextPng = {};
+  restoredPlane = false;
+}
+
+bool ep75_refresh(int mode, bool wait) {
+  if (bbep.getPanelType() == EP75_800x480 && mode == REFRESH_PARTIAL && !restoredPlane) mode = REFRESH_FULL;
+  const PngSignature next = nextPng;
+  ep75_forget_previous_png(); // An interrupted refresh leaves the physical image unknown.
+  if (bbep.refresh(mode, wait) != BBEP_SUCCESS) return false;
+  if (wait) displayedPng = next;
+  return true;
+}
+
+struct MonoRows {
+  int conversion;
+  int count;
+};
+
+static int draw_ep75_row(PNGDRAW *row) {
+  auto *rows = static_cast<MonoRows *>(row->pUser);
+  if (row->y != rows->count || row->iWidth != bbep.width()) return 0;
+  PNGDRAW line = *row;
+  line.pUser = &rows->conversion;
+  if (!png_draw(&line)) return 0;
+  ++rows->count;
+  return 1;
+}
+
+static bool write_ep75_plane(PNG *png, const uint8_t *data, size_t size, int plane) {
+  if (png->openRAM(const_cast<uint8_t *>(data), size, draw_ep75_row) != PNG_SUCCESS) return false;
+  MonoRows rows = {png->getBpp() == 1 ? PNG_1_BIT : PNG_2_BIT_BOTH, 0};
+  bbep.startWrite(plane);
+  const int result = png->decode(&rows, PNG_CHECK_CRC);
+  png->close();
+  return result == PNG_SUCCESS && rows.count == bbep.height();
+}
+
+static int write_ep75_png(PNG *png, const uint8_t *data, size_t size) {
+  restoredPlane = false;
+  nextPng = {};
+  if (displayedPng.size && bCanDoPartial) {
+    const String path = preferences.getString(PREFERENCES_CURRENT_PATH_KEY, "");
+    uint8_t *previous = nullptr;
+    const size_t count = path.isEmpty() ? 0 : filesystem_read_and_allocate(path.c_str(), &previous);
+    if (previous && count == displayedPng.size && esp_rom_crc32_le(0, previous, count) == displayedPng.crc) {
+      restoredPlane = write_ep75_plane(png, previous, count, PLANE_1);
+    }
+    free(previous);
+  }
+  if (!write_ep75_plane(png, data, size, PLANE_0)) return -1;
+  nextPng = {size, esp_rom_crc32_le(0, data, size)};
+  return restoredPlane ? REFRESH_PARTIAL : REFRESH_FULL;
+}
+#endif
+
 /**
  * @brief Function to decode and display a PNG image from memory
  *        The decoded lines are written directly into the EPD framebuffer
@@ -679,6 +752,14 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         } else {
           bbep.begin(dpList[pDevice->panel_set][0].OneBit);
         }
+#ifdef EP75_RESTORE_PREVIOUS_PNG
+        if (bbep.getPanelType() == EP75_800x480 && png->getWidth() == bbep.width() &&
+            png->getHeight() == bbep.height() && !png->isInterlaced()) {
+          rc = write_ep75_png(png, pPNG, iDataSize);
+          delete png;
+          return rc;
+        }
+#endif
         rc = REFRESH_PARTIAL; // the new image is 1bpp - try a partial update
         bbep.startWrite(PLANE_0); // start writing image data to plane 0
         png->openRAM((uint8_t *)pPNG, iDataSize, png_draw);
