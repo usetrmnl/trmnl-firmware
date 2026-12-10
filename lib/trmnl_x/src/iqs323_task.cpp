@@ -365,6 +365,27 @@ String iqs323_task_read_diagnostics(void)
     return String(diagnostics);
 }
 
+int iqs323_task_read_largest_pad_drift_percent(void)
+{
+    if (current_state != IQS323_TASK_STATE_RUNNING || i2c_locked || iqs323_mutex == NULL ||
+        xSemaphoreTake(iqs323_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return -1;
+    }
+    uint8_t counts_and_lta[12] = {0}; // 0x13-0x18: counts and LTA per channel
+    iqs323.readRandomBytes(IQS323_MM_CH0_COUNTS, sizeof(counts_and_lta), counts_and_lta, STOP);
+    xSemaphoreGive(iqs323_mutex);
+
+    int largest = 0;
+    for (uint8_t channel = 0; channel < 3; channel++) {
+        const int counts = little_endian_word(counts_and_lta + channel * 4);
+        const int lta = little_endian_word(counts_and_lta + channel * 4 + 2);
+        if (lta == 0) return -1; // mid re-ATI
+        const int drift = abs(counts - lta) * 100 / lta;
+        if (drift > largest) largest = drift;
+    }
+    return largest;
+}
+
 void iqs323_task_read_snapshot(touchbar_snapshot_t *out)
 {
     if (out == NULL) {

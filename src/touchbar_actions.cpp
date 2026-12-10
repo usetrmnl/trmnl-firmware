@@ -229,10 +229,22 @@ static bool count_taps(touchbar_tap_source_t source, uint16_t taps) {
   return fired;
 }
 
+// A recalibration fixes a pad drifted off its LTA; with every pad on it, there is nothing to fix
+#define TOUCHBAR_RECALIBRATION_MIN_DRIFT_PERCENT 5
+
+static void recalibrate_if_a_pad_drifted(void) {
+  const int drift = iqs323_task_read_largest_pad_drift_percent();
+  if (drift >= 0 && drift < TOUCHBAR_RECALIBRATION_MIN_DRIFT_PERCENT) {
+    Log_error("Touch bar: recalibration skipped, every pad within %d%% of its LTA", drift + 1);
+    return;
+  }
+  iqs323_task_reinit();
+}
+
 static void count_taps_and_recalibrate_if_too_many(touchbar_tap_source_t source, uint16_t taps) {
   if (!count_taps(source, taps)) return;
   wait_for_touchbar_release();
-  iqs323_task_reinit();
+  recalibrate_if_a_pad_drifted();
 }
 
 // The menu tap that fires it may start a hold to confirm, which reads only select_down until it ends, so
@@ -257,7 +269,7 @@ static void recalibrate_after_menu_tap_if_released(bool menu_ending) {
     if (touched && millis() - menu_recalibration_pending_ms < TOUCHBAR_RELEASE_WAIT_MS) return;
   }
   menu_recalibration_pending = false;
-  iqs323_task_reinit();
+  recalibrate_if_a_pad_drifted();
 }
 
 // Single dispatch point for the resolved navigation intent. Returns false if the screen needs no

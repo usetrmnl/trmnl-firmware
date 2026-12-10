@@ -216,6 +216,9 @@ bool iqs323_task_read_wake_stub_snapshot(touchbar_snapshot_t *out);
 // touch_status=<0x10>, touchN="<counts> <LTA> <ATI multipliers and dividers> <compensation>". Empty when not running.
 String iqs323_task_read_diagnostics(void);
 
+// The largest gap between a pad's counts and its LTA, in percent of the LTA; -1 when not running
+int iqs323_task_read_largest_pad_drift_percent(void);
+
 /**
  * @brief Switches between streaming mode (frequent RDY windows, for active
  * hold-tracking) and event mode (RDY only on real events, lower power).
