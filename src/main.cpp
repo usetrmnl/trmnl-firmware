@@ -12,6 +12,7 @@
 #include "logo_medium.h"
 #include "message_screens.h"
 #include "modem.h"
+#include "panel_power_check.h"
 
 // TRMNL X setup (quite different from OG)
 void setup() {
@@ -32,6 +33,7 @@ void setup() {
       filesystem_init();
 
       Serial.begin(115200);
+      runPanelPowerCheckIfRequested();
       bool modemFlashed = checkIfModemFlashed();
 
       if (!modemFlashed) {

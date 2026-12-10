@@ -1,21 +1,19 @@
 #include <Arduino.h>
 #include <display.h>
 #include <epd_driver.h>
-#include <message_screens.h>
 #include <panel_power_check.h>
-#include <trmnl_log.h>
 
 #ifdef BOARD_TRMNL_X
-#include "logo_small.h"
 
 static const int MAX_TRIES = 30;
 // Matches the wait a normal draw allows (power_good_timeout)
 static const int POWER_GOOD_TIMEOUT_MS = 60000;
 static const uint32_t ALL_TRIES_LIMIT_MS = 180000;
+static const uint32_t COMMAND_WINDOW_MS = 5000;
 
-bool checkPanelPower(void) {
+static void checkPanelPower(void) {
   display_set_power_good_timeout_ms(POWER_GOOD_TIMEOUT_MS);
-  display_show_msg(const_cast<uint8_t *>(logo_small), PANEL_POWER_CHECKING);
+  Serial.println("[PANEL] Panel power check started");
 
   uint32_t slowest_ms = 0;
   int timed_out = 0;
@@ -33,12 +31,22 @@ bool checkPanelPower(void) {
   uint32_t check_duration_ms = millis() - check_start_ms;
   bool passed = !timed_out && check_duration_ms < ALL_TRIES_LIMIT_MS;
 
-  char line[96];
-  snprintf(line, sizeof(line), "%s  slowest %" PRIu32 " ms, %d of %d tries timed out, %" PRIu32 " s in all",
-           passed ? "PASS" : "FAIL", slowest_ms, timed_out, tries_run, check_duration_ms / 1000);
-  Log_info_submit("Panel power check %s", line);
-  display_show_msg(const_cast<uint8_t *>(logo_small), PANEL_POWER_RESULT, line);
+  Serial.printf("[PANEL] Panel power check %s  slowest %" PRIu32 " ms, %d of %d tries timed out, %" PRIu32
+                " s in all\n",
+                passed ? "PASS" : "FAIL", slowest_ms, timed_out, tries_run, check_duration_ms / 1000);
   display_set_power_good_timeout_ms(0); // the firmware default
-  return passed;
+}
+
+void runPanelPowerCheckIfRequested(void) {
+  // Only a flasher is a USB host; a charger or dock is not, so a docked board never waits here
+  if (!Serial.isPlugged()) return;
+  // The prompt repeats each second, so a flasher that opens the port late still sees it
+  Serial.setTimeout(1000);
+  for (uint32_t start_ms = millis(); millis() - start_ms < COMMAND_WINDOW_MS;) {
+    Serial.printf("[PANEL] Send \"%s\" to run the panel power check\n", PANEL_CHECK_COMMAND);
+    String command = Serial.readStringUntil('\n');
+    command.trim();
+    if (command == PANEL_CHECK_COMMAND) return checkPanelPower();
+  }
 }
 #endif // BOARD_TRMNL_X
