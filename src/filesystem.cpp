@@ -292,6 +292,10 @@ uint32_t filesystem_extract_timestamp(const char *filename) {
 }
 
 void writeImageToFile(const char *name, uint8_t *in_buffer, size_t size) {
+  if (size > FS.totalBytes()) {
+    Log_info("Not caching %s: %zu bytes, the filesystem holds %zu", name, size, FS.totalBytes());
+    return;
+  }
   size_t res = filesystem_write_to_file(name, in_buffer, size);
   if (res != size) {
     Log_error_submit("File writing ERROR. Result - %d", res);
