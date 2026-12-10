@@ -6,6 +6,9 @@
 #include <trmnl_log.h>
 
 #include "WifiCaptive.h"
+#ifdef BOARD_TRMNL_X
+#include "webhooks.h"
+#endif
 
 namespace {
   const char *connectionStateName(WifiConnectionState state) {
@@ -43,6 +46,41 @@ namespace {
     credentials.dns2 = data["dns2"].is<String>() ? data["dns2"].as<String>() : "";
     return credentials;
   }
+
+#ifdef BOARD_TRMNL_X
+  // The names, and only the start of each URL: the webhook ID works like a password, and anyone on
+  // the setup network can read this
+  void handleWebhooks(AsyncWebServerRequest *request) {
+    webhook_t list[WEBHOOK_MAX];
+    const int count = webhooks_load(list);
+    JsonDocument doc;
+    doc["max"] = WEBHOOK_MAX;
+    JsonArray webhooks = doc["webhooks"].to<JsonArray>();
+    for (int i = 0; i < count; i++) {
+      String url = list[i].url;
+      const int path = url.indexOf('/', 7); // after http://
+      JsonObject webhook = webhooks.add<JsonObject>();
+      webhook["name"] = list[i].name;
+      webhook["host"] = path < 0 ? url : url.substring(0, path);
+    }
+    String out;
+    serializeJson(doc, out);
+    request->send(200, "application/json", out);
+  }
+
+  void handleAddWebhook(AsyncWebServerRequest *request, JsonVariant &json) {
+    JsonObject data = json.as<JsonObject>();
+    const bool added = webhooks_add(data["name"] | "", data["url"] | "");
+    if (added) Log_info("WebServer: Added a Home Assistant webhook");
+    request->send(added ? 200 : 400, "application/json", added ? "{\"saved\":true}" : "{\"saved\":false}");
+  }
+
+  void handleDeleteWebhook(AsyncWebServerRequest *request, JsonVariant &json) {
+    JsonObject data = json.as<JsonObject>();
+    const bool removed = webhooks_remove(data["index"] | -1, data["name"] | "");
+    request->send(removed ? 200 : 404, "application/json", removed ? "{\"removed\":true}" : "{\"removed\":false}");
+  }
+#endif
 
   // Device settings in the "data" namespace: "" goes back to the default
   void saveDeviceSetting(const char *key, const String &value) {
@@ -168,6 +206,12 @@ void setUpWebserver(AsyncWebServer &server, const IPAddress &localIP, WifiOperat
       sendJson(request, 200, doc);
     });
   server.addHandler(settingsHandler);
+
+#ifdef BOARD_TRMNL_X
+  server.on("/webhooks", HTTP_GET, handleWebhooks);
+  server.addHandler(new AsyncCallbackJsonWebHandler("/add-webhook", handleAddWebhook));
+  server.addHandler(new AsyncCallbackJsonWebHandler("/delete-webhook", handleDeleteWebhook));
+#endif
 
   // The saved networks (never their passwords), in the order of their slots
   server.on("/saved-networks", HTTP_GET, [](AsyncWebServerRequest *request) {
