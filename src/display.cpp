@@ -404,6 +404,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
     Log_info("Drawing PNG");
     iRefreshMode = png_to_epd(image_buffer, data_size, false);
     if (iRefreshMode < 0) return false; // no decoder memory, no frame buffer, or PNGdec rejected the file
+#ifdef BOARD_TRMNL_FRAME
+    // png_to_epd() leaves its framebuffer for FrameUpdate(); refresh_epaper() frees it after the update so the
+    // next image doesn't allocate a second one
+    bAlloc = true;
+#endif // BOARD_TRMNL_FRAME
   } else if (MOTOSHORT(image_buffer) == 0xffd8) {
     Log_info("Drawing JPEG");
     iRefreshMode = jpeg_to_epd(image_buffer, data_size);
