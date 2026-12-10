@@ -26,7 +26,7 @@
 #include "messages.h"
 
 #define MENU_TIMEOUT_MS       15000
-#define MENU_MAX_OPEN_MS      120000 // a touch bar tapping itself would otherwise keep a menu open for good
+#define MENU_MAX_OPEN_MS      120000 // a bar tapping itself would otherwise hold a menu or tutorial open
 #define MENU_POLL_INTERVAL_MS 20
 
 // The control scheme of the menu that is open
@@ -456,14 +456,15 @@ static void tutorial_celebrate(const menu_tutorial_t &tutorial) {
 
 // Shows `tutorial` and has the user try its controls in order. Returns true once they have and, with
 // `confirm`, then used any control to close it (or let its fireworks time out); false after a
-// timeout. `replace`: replace a screen on the display instead of the image.
+// timeout, or MENU_MAX_OPEN_MS in all. `replace`: replace a screen on the display instead of the image.
 static bool run_tutorial_screen(const menu_tutorial_t &tutorial, bool replace, bool confirm) {
   tutorial_show_screen(tutorial, replace);
 
   int next = 0; // the hint slot of the control to tap next; MENU_HINT_SLOTS once all are
-  unsigned long last_input = millis();
+  const unsigned long shown = millis();
+  unsigned long last_input = shown;
   unsigned long timeout = TUTORIAL_TIMEOUT_MS;
-  while (millis() - last_input < timeout) {
+  while (millis() - last_input < timeout && millis() - shown < MENU_MAX_OPEN_MS) {
     delay(MENU_POLL_INTERVAL_MS);
     menu_input_t input = menu_controls->read();
     if (input == menu_input_t::NONE) continue;
