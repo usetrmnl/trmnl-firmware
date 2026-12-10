@@ -208,6 +208,11 @@ module TrmnlSim
     # End a deep sleep now, as if its timer expired.
     def wake = post("/wake")
 
+    # Type into the TRMNL X's USB serial console (the firmware's Serial), e.g. "panel_check\n".
+    def serial_write(data)
+      checked(:post, "/serial", request(:post, "/serial", raw: data.b))
+    end
+
     def set_wifi(available)
       post("/wifi", { available: })
     end
