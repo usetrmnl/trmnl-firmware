@@ -12,16 +12,28 @@
 
 #include "trmnl_log.h"
 
-// hold_dialog: once the press passes BUTTON_HOLD_TIME, show what releasing or holding on will do
+// hold_dialog: from BUTTON_HOLD_PROGRESS_STEP into the press, fill a progress bar one step a second;
+// once it's full (BUTTON_HOLD_TIME), show what releasing or holding on will do
 static unsigned long wait_for_button_release(unsigned long start_time, bool hold_dialog) {
+  const int steps = BUTTON_HOLD_TIME / BUTTON_HOLD_PROGRESS_STEP;
+  int shown = 0; // progress bar steps drawn
   pinMode(pDevice->interrupt_pin, INPUT);
   while (digitalRead(pDevice->interrupt_pin) == LOW && millis() - start_time < BUTTON_SOFT_RESET_TIME) {
-    if (hold_dialog && millis() - start_time > BUTTON_HOLD_TIME) {
-      hold_dialog = false;
-      display_show_button_hold_dialog(); // blocks for the refresh; the button is read again after it
+    // A step's refresh runs on while the button is read: the next waits for it (and may skip ahead)
+    if (hold_dialog && !display_button_hold_progress_busy()) {
+      int due = min((int)((millis() - start_time) / BUTTON_HOLD_PROGRESS_STEP), steps);
+      if (shown == steps) { // the full bar has been seen
+        display_end_button_hold_progress();
+        display_show_button_hold_dialog(); // blocks for the refresh; the button is read again after it
+        hold_dialog = false;
+      } else if (due > shown) {
+        shown = due;
+        display_show_button_hold_progress(shown, steps);
+      }
     }
     delay(10);
   }
+  display_end_button_hold_progress(); // waits for a step still refreshing; a no-op if none was drawn
   if (millis() - start_time >= BUTTON_SOFT_RESET_TIME) {
     buzzer().beepPattern(3, 100, 100);
   }
