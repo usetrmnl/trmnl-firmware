@@ -1,4 +1,8 @@
+#pragma once
 
+#include <log_upload_policy.h>
+
+#if TRMNL_LOG_UPLOADS
 #include <WString.h>
 
 struct LogApiInput {
@@ -7,3 +11,4 @@ struct LogApiInput {
 };
 
 bool submitLogToApi(LogApiInput &input, const char *api_url);
+#endif

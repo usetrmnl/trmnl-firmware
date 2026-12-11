@@ -17,8 +17,8 @@ String httpOriginOf(const String &url);
 // `origin`.
 String resolveRedirectLocation(const String &location, const String &origin);
 
-// True when `url` starts with `base`. Used to decide whether auth headers may
-// be sent to a given hop. An empty base never matches.
+// Compare the full scheme and authority before sending credentials. Different explicit
+// ports and ambiguous/userinfo authorities fail closed.
 bool isSameOrigin(const String &url, const String &base);
 
 // Content type from the first bytes of a body: "image/bmp", "image/png",

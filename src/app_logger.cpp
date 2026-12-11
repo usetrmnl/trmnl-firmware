@@ -6,6 +6,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <globals.h>
+#include <log_upload_policy.h>
 #include <logging_parcers.h>
 #include <misc/clock.h>
 #include <serialize_log.h>
@@ -16,6 +17,7 @@
 #include <wifi-helpers.h>
 #include <wifi_network.h>
 
+#if TRMNL_LOG_UPLOADS
 enum LogAction { LOG_ACTION_STORE, LOG_ACTION_SUBMIT, LOG_ACTION_SUBMIT_OR_STORE };
 
 /**
@@ -27,7 +29,6 @@ static bool submitLogString(const char *log_buffer) {
   String api_key = "";
   if (preferences.isKey(PREFERENCES_API_KEY)) {
     api_key = preferences.getString(PREFERENCES_API_KEY, PREFERENCES_API_KEY_DEFAULT);
-    Log_info("%s key exists. Value - %s", PREFERENCES_API_KEY, api_key.c_str());
   } else {
     Log_info("%s key not exists.", PREFERENCES_API_KEY);
     return false;
@@ -54,34 +55,10 @@ static bool storeLogString(const char *log_buffer) {
   return true;
 }
 
-void submitStoredLogs(void) {
-  if (!WiFi.isConnected() && !usesModemNetwork()) {
-    Log_info("WiFi not connected; not submitting stored logs.");
-    return;
-  }
-  String log = storedLogs.gather_stored_logs();
-
-  String api_key = "";
-  if (preferences.isKey(PREFERENCES_API_KEY)) {
-    api_key = preferences.getString(PREFERENCES_API_KEY, PREFERENCES_API_KEY_DEFAULT);
-    Log.info("%s [%d]: %s key exists. Value - %s\r\n", __FILE__, __LINE__, PREFERENCES_API_KEY, api_key.c_str());
-  } else {
-    Log.error("%s [%d]: %s key not exists.\r\n", __FILE__, __LINE__, PREFERENCES_API_KEY);
-  }
-
-  bool submitLogToApiResult = false;
-  if (log.length() > 0) {
-    Log.info("%s [%d]: log string - %s\r\n", __FILE__, __LINE__, log.c_str());
-    Log.info("%s [%d]: need to send the log\r\n", __FILE__, __LINE__);
-
-    LogApiInput input{api_key, log.c_str()};
-    submitLogToApiResult = submitLogToApi(input, preferences.getString(PREFERENCES_API_URL, API_BASE_URL).c_str());
-  } else {
-    Log.info("%s [%d]: no needed to send the log\r\n", __FILE__, __LINE__);
-  }
-  if (submitLogToApiResult == true) {
-    storedLogs.clear_stored_logs();
-  }
+void submitStoredLogs() {
+  if (!WiFi.isConnected() && !usesModemNetwork()) return;
+  const String log = storedLogs.gather_stored_logs();
+  if (!log.isEmpty() && submitLogString(log.c_str())) storedLogs.clear_stored_logs();
 }
 
 static DeviceStatusStamp getDeviceStatusStamp() {
@@ -149,6 +126,8 @@ static void logWithAction(LogAction action, LogLevel level, const char *message,
 /// Logs at or above this severity will be sent to the server
 static LogLevel store_submit_threshold = LogLevel::LOG_ERROR;
 
+#endif
+
 static bool serial_logging_enabled = false;
 static bool serial_started = false;
 
@@ -189,6 +168,7 @@ void write_verbose_logging(bool enabled) {
   set_verbose_logging(enabled);
 }
 
+#if TRMNL_LOG_UPLOADS
 static void handle_store_submit(LogLevel level, const char *clean_message, const char *file, int line,
                                 LogMode mode = LOG_STORE_ONLY) {
   if (level >= store_submit_threshold) {
@@ -200,7 +180,13 @@ static void handle_store_submit(LogLevel level, const char *clean_message, const
   }
 }
 
+#endif
+
 void log_impl(LogLevel level, LogMode mode, const char *file, int line, const char *format, ...) {
+#if !TRMNL_LOG_UPLOADS
+  // Avoid building two heap buffers for a message with no destination.
+  if (!serial_logging_enabled) return;
+#endif
   const int MAX_USER_MESSAGE = 512;
 
   va_list args;
@@ -256,8 +242,10 @@ void log_impl(LogLevel level, LogMode mode, const char *file, int line, const ch
   }
   free(serial_buffer);
 
+#if TRMNL_LOG_UPLOADS
   if (mode != LOG_SERIAL_ONLY) {
     handle_store_submit(level, user_message, file, line, mode);
   }
+#endif
   free(user_message);
 }

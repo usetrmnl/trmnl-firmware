@@ -1,4 +1,9 @@
 #pragma once
 
-// Uploads the logs stored in NVS to /api/log.
-void submitStoredLogs(void);
+#include <log_upload_policy.h>
+
+#if TRMNL_LOG_UPLOADS
+void submitStoredLogs();
+#else
+inline void submitStoredLogs() {}
+#endif

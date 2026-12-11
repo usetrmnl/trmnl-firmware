@@ -90,7 +90,6 @@ void DeviceSetup::performApiSetup() {
     Log.info("%s [%d]: status OK.\r\n", __FILE__, __LINE__);
 
     String api_key = apiResponse.api_key;
-    Log.info("%s [%d]: API key - %s\r\n", __FILE__, __LINE__, api_key.c_str());
     _persistence.writeString(PREFERENCES_API_KEY, api_key.c_str());
     Log.info("%s [%d]: api key saved in the preferences\r\n", __FILE__, __LINE__);
 
@@ -100,7 +99,6 @@ void DeviceSetup::performApiSetup() {
     Log.info("%s [%d]: friendly ID saved in the preferences\r\n", __FILE__, __LINE__);
 
     _result.imageUrl = apiResponse.image_url;
-    Log.info("%s [%d]: image_url - %s\r\n", __FILE__, __LINE__, _result.imageUrl.c_str());
 
     _result.message = apiResponse.message;
     Log.info("%s [%d]: message - %s\r\n", __FILE__, __LINE__, _result.message.c_str());
@@ -124,7 +122,6 @@ void DeviceSetup::performApiSetup() {
  *        outcome and FRIENDLY_ID screen fields
  */
 void DeviceSetup::downloadSetupImage() {
-  Log.info("%s [%d]: filename - %s\r\n", __FILE__, __LINE__, _result.imageUrl.c_str());
 
   _result.outcome = DeviceSetupOutcome::ImageDownloadError;
 
@@ -138,7 +135,6 @@ void DeviceSetup::downloadSetupImage() {
     https->setTimeout(15000);
     https->setConnectTimeout(15000);
 
-    Log.info("%s [%d]: [HTTPS] Request to %s\r\n", __FILE__, __LINE__, _result.imageUrl.c_str());
     Log.info("%s [%d]: [HTTPS] GET..\r\n", __FILE__, __LINE__);
 
     int httpCode = https->GET();
@@ -148,7 +144,6 @@ void DeviceSetup::downloadSetupImage() {
       String redirectUrl = resolveRedirectLocation(https->getLocation(), httpOriginOf(_result.imageUrl));
       https->end();
       https->begin(redirectUrl);
-      Log_info("Redirected to: %s", redirectUrl.c_str());
       https->setTimeout(15000);
       https->setConnectTimeout(15000);
       httpCode = https->GET();
