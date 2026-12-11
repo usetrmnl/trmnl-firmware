@@ -56,6 +56,6 @@ extern bool otg_message;
 touchbar_resolution_t touchbar_resolve_intent(void);
 
 // Configures the IQS323 for tap gestures before deep sleep.
-void touchbar_prepare_for_sleep(void);
+bool touchbar_prepare_for_sleep(void);
 
 #endif // TOUCHBAR_GESTURE_H

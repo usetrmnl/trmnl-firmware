@@ -5,11 +5,16 @@ RefreshInterval::RefreshInterval(Persistence &persistence) : persistence(persist
 
 uint32_t RefreshInterval::seconds() { return seconds(SHORT_TERM_SLOW_RETRY_INTERVAL); }
 
-uint32_t RefreshInterval::seconds(uint32_t defaultValue) { return persistence.readUint(SLEEP_KEY, defaultValue); }
+uint32_t RefreshInterval::seconds(uint32_t defaultValue) {
+  const uint32_t value = persistence.readUint(SLEEP_KEY, defaultValue);
+  return value > 0 && value <= MAX_SERVER_SECONDS ? value : defaultValue;
+}
 
-uint32_t RefreshInterval::applyServerRate(uint32_t rate) {
-  writeIfChanged(rate);
-  return rate;
+uint32_t RefreshInterval::applyServerRate(uint64_t rate) {
+  if (rate == 0 || rate > MAX_SERVER_SECONDS) return seconds();
+  const uint32_t valid = static_cast<uint32_t>(rate);
+  writeIfChanged(valid);
+  return valid;
 }
 
 uint32_t RefreshInterval::applyFastPoll() {

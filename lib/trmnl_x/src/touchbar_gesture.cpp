@@ -86,9 +86,9 @@ touchbar_resolution_t touchbar_resolve_intent(void)
   return resolve_intent_tap_mode();
 }
 
-void touchbar_prepare_for_sleep(void)
+bool touchbar_prepare_for_sleep(void)
 {
-  iqs323_task_set_gesture_config();
+  return iqs323_task_set_gesture_config();
 }
 
 bool TouchbarHoldTracker::poll(uint8_t current_channel_mask)

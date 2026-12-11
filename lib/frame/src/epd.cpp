@@ -112,11 +112,8 @@ void epd_gpio_init() {
   Log_info("EPD GPIO initialized: RST=OUTPUT, BUSY=INPUT");
 }
 
-void frameDeepSleep(uint32_t sleepSeconds) {
-//  Serial.printf("[SLEEP] Will sleep for %u s (%u min)\n", sleepSeconds, sleepSeconds / 60);
-//  Serial.flush();
-  esp_sleep_enable_timer_wakeup((uint64_t)sleepSeconds * 1000000ULL);
-
+void frameDeepSleep() {
+  // enterSleep() has already verified the wake timer.
   Serial.println("[SLEEP] Configuring IO as deep sleep wakeup source (active LOW)...");
   Serial.flush();
   expander2.pinMode1(EXP2_EN_DC12, INPUT);

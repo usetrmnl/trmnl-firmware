@@ -23,6 +23,16 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
       end
     end
 
+    it "restores the current frame when a server ignores a rewind" do
+      boot_two_images do |s, _one, two|
+        dev.mock.display = { image: "two", refresh_rate: 300, special_function: "none" }
+        req = dev.mock.next_request("/api/display", timeout: 15) { s.touch("left", ms: 150) }
+        expect(req).to have_header("special_function", "rewind")
+        s.wait(state: "deep_sleep", timeout: 30, settle_ms: 500)
+        expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+      end
+    end
+
     it "left tap asks the server for the previous screen, shown from the cache" do
       boot_two_images do |s, one|
         dev.mock.display_queue << previous_screen("one")
@@ -176,6 +186,15 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         s.wait(state: "deep_sleep", timeout: 30, settle_ms: 500)
         expect(s).to show_image(one, tolerance: 64, max_ratio: 0)
         expect(dev.mock.count("/api/display")).to eq(2)
+      end
+    end
+
+    it "still sleeps when every automatic refresh is shorter than the touch timeout" do
+      boot_two_images do |s|
+        dev.mock.display = { image: "two", refresh_rate: 5 }
+        dev.mock.next_request("/api/display", timeout: 15) { s.touch("right", ms: 150) }
+        s.wait(state: "deep_sleep", timeout: 45, settle_ms: 300)
+        expect(dev.mock.count("/api/display")).to be_between(2, 5)
       end
     end
 

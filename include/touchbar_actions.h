@@ -14,8 +14,7 @@
 // Logs the touch bar status the wake stub read before the app started. Called once per wake.
 void touchbar_log_wake_stub_status(void);
 
-// Starts the IQS323 task and, on a GPIO wake, handles the touch that woke the device. Restarts the
-// device if the task fails to start.
+// Starts the IQS323 task and handles a GPIO wake. A failed touch bar leaves timer refreshes running.
 void touchbar_start(esp_sleep_wakeup_cause_t wakeup_reason, bool gpio_wakeup);
 
 // Resolves the current navigation intent and dispatches it. Called once per wake. If that closes the

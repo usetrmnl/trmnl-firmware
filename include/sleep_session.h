@@ -12,12 +12,26 @@
 /** Prepare peripherals, enable timer + GPIO wake, enter deep sleep. */
 void goToSleep(void);
 
+/** Finish a display session and sleep, with board-specific panel shutdown order. */
+void finishDisplayAndSleep(void);
+
 #ifdef BOARD_TRMNL_X
+#ifdef TRMNL_LOCAL_SERVER
+/** Start after factory setup, only on a scheduled wake. Cancel before portal, OTA or final sleep. */
+void startTimerWakeBudget(void);
+void cancelTimerWakeBudget(void);
+/** Recover from a failed Preferences open without trying to access storage again. */
+[[noreturn]] void sleepAfterStorageFailure(void);
+#endif
+
+/** Stop the touch worker before reusing the shared bus. Sleeps on a wedged worker. */
+void stopTouchbarTask(void);
+
 /** Sleeps until the last sleep's timer. Returns without sleeping if it is already due. */
 void goToSleepKeepingTimer(void);
 #endif
 
-/** Sync the clock from NTP and set time_since_sleep from the time goToSleep saved (0 when unsynced). */
+/** Sync the clock and set time_since_sleep. The X measures elapsed RTC time even without NTP. */
 void updateTimeSinceSleep(void);
 
 /** Deep sleep until button only (no timer). Currently has no callers (wifiErrorDeepSleep now
