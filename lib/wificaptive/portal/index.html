@@ -749,6 +749,14 @@
       white-space: nowrap;
     }
 
+    .webhook {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 68px;
+      border-bottom: 1px solid var(--rule);
+    }
+
     .menu-tag {
       border-color: var(--spark);
       color: var(--spark);
@@ -910,6 +918,17 @@
         }
       },
       {
+        id: 'home-assistant',
+        parent: 'advanced',
+        title: 'Home Assistant',
+        desc: function () {
+          var count = webhooks ? webhooks.length : 0;
+          return count ? count + (count === 1 ? ' webhook' : ' webhooks') : 'Run webhooks from the device menu';
+        },
+        // only devices with the menu answer GET /webhooks
+        hidden: function () { return !webhooks; }
+      },
+      {
         id: 'diagnostics',
         parent: 'advanced',
         title: 'Diagnostics',
@@ -927,6 +946,7 @@
     var saved = [], savedLoaded = false, maxSaved = 5; // GET /saved-networks
     var scanned = [];                                   // GET /scan
     var deviceSettings = {};                            // GET /device-settings
+    var webhooks = null, maxWebhooks = 0;               // GET /webhooks
 
     // ---- Helpers -------------------------------------------------------------
     function $(id) {
@@ -981,6 +1001,7 @@
         menu.innerHTML = '';
         PAGES.forEach(function (page) {
           if ((page.parent || '') !== parent) return;
+          if (page.hidden && page.hidden()) return;
           var item = document.createElement('button');
           item.type = 'button';
           item.className = 'menu-item';
@@ -1500,6 +1521,63 @@
       }).then(function () { btn.disabled = false; });
     }
 
+    // ---- Home Assistant webhooks ---------------------------------------------
+    var WEBHOOK_ERROR = 'Enter a name (English letters, up to 20) and a URL starting with http://';
+
+    function loadWebhooks() {
+      return api('/webhooks').then(function (json) {
+        if (!json || !json.webhooks) return;
+        webhooks = json.webhooks;
+        maxWebhooks = json.max;
+        renderWebhooks();
+        renderMenus();
+      }, function () { });
+    }
+
+    function renderWebhooks() {
+      var list = $('webhookList');
+      list.innerHTML = '';
+      webhooks.forEach(function (webhook, index) {
+        var row = document.createElement('div');
+        row.className = 'webhook';
+        row.innerHTML =
+          '<span class="menu-text"><span class="menu-title"></span><span class="menu-desc"></span></span>' +
+          '<button class="btn-sm" type="button">Delete</button>';
+        row.querySelector('.menu-title').textContent = webhook.name;
+        row.querySelector('.menu-desc').textContent = webhook.host;
+        row.querySelector('button').onclick = function () { confirmDeleteWebhook(webhook, index); };
+        list.appendChild(row);
+      });
+      show('webhookForm', webhooks.length < maxWebhooks);
+    }
+
+    function addWebhook(btn) {
+      hideMsgs();
+      var name = $('webhookName').value.trim();
+      var url = $('webhookUrl').value.trim();
+      if (!/^[ -~]{1,20}$/.test(name) || !/^http:\/\/\S+$/.test(url) || url.length > 200) {
+        pageMsg(WEBHOOK_ERROR, true);
+        return;
+      }
+      btn.disabled = true;
+      api('/add-webhook', { name: name, url: url }).then(function () {
+        $('webhookName').value = '';
+        $('webhookUrl').value = '';
+        pageMsg('Added ' + name + '.');
+        return loadWebhooks();
+      }, function (e) {
+        pageMsg(e.message, true);
+      }).then(function () { btn.disabled = false; });
+    }
+
+    function confirmDeleteWebhook(webhook, index) {
+      askConfirm('Delete ' + webhook.name + '?', 'It will be removed from the device menu.', 'Delete', function () {
+        api('/delete-webhook', { index: index, name: webhook.name })
+          .catch(function () { pageMsg('Could not delete ' + webhook.name + '. Please try again.', true); })
+          .then(loadWebhooks);
+      });
+    }
+
     // Saved right away, without a Save button
     function saveVerboseLogging() {
       var box = $('verboseLogging');
@@ -1613,6 +1691,7 @@
       showView();
       loadSaved();
       loadSettings();
+      loadWebhooks();
       pollConnectionStatus(isEnterpriseForm(), true);
       setTimeout(getInfo, 500);
     });
@@ -1801,6 +1880,26 @@
 
     <div class="view" id="view-advanced" hidden>
       <nav class="menu" data-parent="advanced" aria-label="Advanced settings"></nav>
+    </div>
+
+    <div class="view" id="view-home-assistant" hidden>
+      <div id="webhookList"></div>
+      <div id="webhookForm">
+        <div class="field">
+          <label for="webhookName">Name</label>
+          <input class="inp" id="webhookName" maxlength="20" placeholder="My action">
+        </div>
+        <div class="field">
+          <label for="webhookUrl">Webhook URL</label>
+          <input class="inp" id="webhookUrl" type="url" maxlength="200"
+            placeholder="http://192.168.1.10/api/webhook/your-id">
+          <p class="hint">Use Home Assistant's IP address, not homeassistant.local.</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" type="button" onclick="addWebhook(this)">Add webhook</button>
+        </div>
+      </div>
+      <div class="msg page-msg" role="status" hidden></div>
     </div>
 
     <div class="view" id="view-diagnostics" hidden>
