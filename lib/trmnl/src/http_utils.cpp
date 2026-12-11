@@ -3,9 +3,10 @@
 String httpOriginOf(const String &url) {
   int schemeEnd = url.indexOf("://");
   if (schemeEnd == -1) return url;
-  int pathStart = url.indexOf('/', schemeEnd + 3);
-  if (pathStart == -1) return url;
-  return url.substring(0, pathStart);
+  for (unsigned int i = schemeEnd + 3; i < url.length(); ++i) {
+    if (url[i] == '/' || url[i] == '?' || url[i] == '#') return url.substring(0, i);
+  }
+  return url;
 }
 
 String resolveRedirectLocation(const String &location, const String &origin) {
@@ -14,8 +15,11 @@ String resolveRedirectLocation(const String &location, const String &origin) {
 }
 
 bool isSameOrigin(const String &url, const String &base) {
-  if (base.length() == 0) return false;
-  return url.startsWith(base);
+  if (!(base.startsWith("http://") || base.startsWith("https://"))) return false;
+  const String origin = httpOriginOf(base);
+  const unsigned int start = origin.indexOf("://") + 3;
+  if (origin.length() <= start || origin.indexOf('@', start) >= 0 || origin.indexOf('\\', start) >= 0) return false;
+  return httpOriginOf(url) == origin;
 }
 
 const char *sniffImageContentType(const uint8_t *data, size_t len) {

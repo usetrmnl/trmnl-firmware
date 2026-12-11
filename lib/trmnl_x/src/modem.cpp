@@ -463,7 +463,6 @@ Modem::ModemHttpResult Modem::httpGet(const String& url, const String& saveToFil
       String hdr = (nl < 0) ? reqHeaders.substring(pos) : reqHeaders.substring(pos, nl);
       hdr.trim();
       if (!hdr.isEmpty()) {
-        Log_info_serial("[HTTP] HTTPCHEAD(%u): %s", hdr.length(), hdr.c_str());
         sendCommand(("AT+HTTPCHEAD=" + String(hdr.length())).c_str());
         if (waitForResponse(">", 3000).isEmpty()) {
           Log_info_serial("[HTTP] HTTPCHEAD: no '>' prompt");
@@ -472,7 +471,7 @@ Modem::ModemHttpResult Modem::httpGet(const String& url, const String& saveToFil
         ModemSerial.write((const uint8_t*)hdr.c_str(), hdr.length());
         ModemSerial.flush();
         if (waitForResponse("OK", 3000).isEmpty()) {
-          Log_info_serial("[HTTP] HTTPCHEAD: no 'OK' for: %s", hdr.c_str());
+          Log_info_serial("[HTTP] HTTPCHEAD: no acknowledgement");
           return {false, 0, "", 0};
         }
       }
@@ -713,7 +712,8 @@ Modem::ModemHttpResult Modem::httpGet(const String& url, const String& saveToFil
 Modem::ModemHttpResult Modem::httpGet(const String& url, std::function<bool(const uint8_t*, size_t)> chunkCb, size_t contentLength, const String& reqHeaders, unsigned long idleTimeoutMs) {
   while (ModemSerial.available()) ModemSerial.read();  // flush
 
-  if (!reqHeaders.isEmpty() && !setRequestHeaders(reqHeaders)) return {false, 0, "", 0};
+  // AT headers persist after a failed request. Clear them even for an anonymous image request.
+  if (!setRequestHeaders(reqHeaders)) return {false, 0, "", 0};
 
   String urlParam = escape_modem_param(url);
 
@@ -978,9 +978,15 @@ int32_t Modem::getSignalRssi() {
 // ---------------------------------------------------------------------------
 // setRequestHeaders(): clears the modem's headers, then sets each "Key: Value" line of reqHeaders
 // ---------------------------------------------------------------------------
-bool Modem::setRequestHeaders(const String& reqHeaders) {
+static unsigned long remainingWait(unsigned long start, unsigned long budget, unsigned long normal) {
+  if (!budget) return normal;
+  const unsigned long elapsed = millis() - start;
+  return elapsed >= budget ? 0 : min(normal, budget - elapsed);
+}
+
+bool Modem::setRequestHeaders(const String& reqHeaders, unsigned long start, unsigned long budget) {
   sendCommand("AT+HTTPCHEAD=0");
-  if (waitForResponse("OK", 3000).isEmpty()) {
+  if (waitForResponse("OK", remainingWait(start, budget, 3000)).isEmpty()) {
     Log_info_serial("[HTTP] HTTPCHEAD=0 failed");
     return false;
   }
@@ -991,10 +997,10 @@ bool Modem::setRequestHeaders(const String& reqHeaders) {
     hdr.trim();
     if (!hdr.isEmpty()) {
       sendCommand(("AT+HTTPCHEAD=" + String(hdr.length())).c_str());
-      if (waitForResponse(">", 3000).isEmpty()) return false;
+      if (waitForResponse(">", remainingWait(start, budget, 3000)).isEmpty()) return false;
       ModemSerial.write((const uint8_t*)hdr.c_str(), hdr.length());
       ModemSerial.flush();
-      if (waitForResponse("OK", 3000).isEmpty()) return false;
+      if (waitForResponse("OK", remainingWait(start, budget, 3000)).isEmpty()) return false;
     }
     if (nl < 0) break;
     pos = nl + 1;
@@ -1006,18 +1012,25 @@ bool Modem::setRequestHeaders(const String& reqHeaders) {
 // httpPost(): AT+HTTPCPOST, the body sent after the '>' prompt
 // ---------------------------------------------------------------------------
 bool Modem::httpPost(const String& url, const String& body, const String& reqHeaders) {
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+  constexpr unsigned long budget = 2000;
+#else
+  constexpr unsigned long budget = 0; // keep the normal per-command timeouts
+#endif
+  const unsigned long start = millis();
   while (ModemSerial.available()) ModemSerial.read();  // flush
 
-  if (!setRequestHeaders(reqHeaders)) return false;
+  if (!setRequestHeaders(reqHeaders, start, budget)) return false;
 
   bool sent = false;
   sendCommand(("AT+HTTPCPOST=\"" + escape_modem_param(url) + "\"," + String(body.length())).c_str());
-  if (!waitForResponse(">", 5000).isEmpty()) {
+  if (!waitForResponse(">", remainingWait(start, budget, 5000)).isEmpty()) {
     ModemSerial.write((const uint8_t*)body.c_str(), body.length());
     ModemSerial.flush();
-    unsigned long deadline = millis() + 30000;
+    const unsigned long sentAt = millis();
+    const unsigned long waitMs = remainingWait(start, budget, 30000);
     String acc;
-    while (millis() < deadline && !sent) {
+    while (millis() - sentAt < waitMs && !sent) {
       while (ModemSerial.available()) acc += (char)ModemSerial.read();
       sent = acc.indexOf("SEND OK") >= 0;
       if (acc.indexOf("SEND FAIL") >= 0 || acc.indexOf("ERROR") >= 0) break;
@@ -1029,7 +1042,7 @@ bool Modem::httpPost(const String& url, const String& body, const String& reqHea
   }
 
   sendCommand("AT+HTTPCHEAD=0");
-  waitForResponse("OK", 2000);
+  waitForResponse("OK", remainingWait(start, budget, 2000));
   return sent;
 }
 

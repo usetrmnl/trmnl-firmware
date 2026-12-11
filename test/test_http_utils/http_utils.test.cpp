@@ -119,8 +119,19 @@ void test_retry_body_cut_short_after_ok(void) { TEST_ASSERT_TRUE(shouldFastRetry
 void setUp(void) {}
 void tearDown(void) {}
 
+void test_exact_origin_for_credentials(void) {
+  const char *base = "http://display.local";
+  TEST_ASSERT_TRUE(isSameOrigin("http://display.local/api/log", base));
+  TEST_ASSERT_FALSE(isSameOrigin("http://display.local.example/api/log", base));
+  TEST_ASSERT_FALSE(isSameOrigin("http://display.local:8080/api/log", base));
+  TEST_ASSERT_FALSE(isSameOrigin("http://display.local@other.example/api/log", base));
+  TEST_ASSERT_FALSE(isSameOrigin("https://display.local/api/log", base));
+  TEST_ASSERT_FALSE(isSameOrigin("http:///api/log", "http://"));
+}
+
 void process() {
   UNITY_BEGIN();
+  RUN_TEST(test_exact_origin_for_credentials);
   RUN_TEST(test_origin_strips_path);
   RUN_TEST(test_origin_keeps_port);
   RUN_TEST(test_origin_without_path_is_unchanged);

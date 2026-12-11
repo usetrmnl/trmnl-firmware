@@ -6,6 +6,7 @@
 #include <config.h>
 #include <display.h>
 #include <esp_sleep.h>
+#include <log_upload_policy.h>
 #include <preferences_persistence.h>
 #include <refresh_interval.h>
 #include <services/firmware_update.h>
@@ -24,7 +25,9 @@ class Modem;
 // --- Persistence & long-lived services ---
 extern Preferences preferences;
 extern PreferencesPersistence preferencesPersistence;
+#if TRMNL_LOG_UPLOADS
 extern StoredLogs storedLogs;
+#endif
 extern RefreshInterval refreshInterval;
 extern FirmwareUpdateService firmwareUpdateService;
 
@@ -36,7 +39,9 @@ extern char filename[1024];      // image URL
 extern char message_buffer[128]; // message to show on the screen
 extern bool status;              // need to download a new image
 extern bool reset_firmware;      // need to reset credentials
-extern bool log_retry;           // need to log connection retry
+#if TRMNL_LOG_UPLOADS
+extern bool log_retry; // need to log connection retry
+#endif
 
 // --- Wake / sleep state ---
 extern unsigned long startup_time; // millis() at boot, for the wake time statistics

@@ -49,7 +49,6 @@ ApiDisplayInputs createApiHeaders() {
 
   if (preferences.isKey(PREFERENCES_API_KEY)) {
     inputs.apiKey = preferences.getString(PREFERENCES_API_KEY, PREFERENCES_API_KEY_DEFAULT);
-    Log.info("%s [%d]: %s key exists. Value - %s\r\n", __FILE__, __LINE__, PREFERENCES_API_KEY, inputs.apiKey.c_str());
   } else {
     Log.info("%s [%d]: %s key not exists.\r\n", __FILE__, __LINE__, PREFERENCES_API_KEY);
   }
@@ -83,7 +82,9 @@ ApiDisplayInputs createApiHeaders() {
   inputs.imageCached = bUsedCachedImage;
   inputs.prevWakeTime = iPrevWakeTime;
   inputs.resetReason = resetReasonName(esp_reset_reason());
+#if TRMNL_LOG_UPLOADS
   if (last_panel_power_on_ms) inputs.diagnostics = "panel_power_ms=" + String(last_panel_power_on_ms);
+#endif
   inputs.usbStatus = power().usbStatus();
   inputs.chargingStatus = power().chargingStatus();
 
@@ -100,11 +101,13 @@ ApiDisplayInputs createApiHeaders() {
   inputs.gaugeHealth = battery().readGaugeHealth();
   inputs.gaugeCapacityRemain = battery().readGaugeCapacityRemain();
   inputs.gaugeCapacityFull = battery().readGaugeCapacityFull();
+#if TRMNL_LOG_UPLOADS
   String touch_diagnostics = iqs323_task_read_diagnostics();
   if (touch_diagnostics.length() > 0) {
     if (inputs.diagnostics.length() > 0) inputs.diagnostics += ", ";
     inputs.diagnostics += touch_diagnostics;
   }
+#endif
 #endif // BOARD_TRMNL_X
 
   return inputs;

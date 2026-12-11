@@ -68,7 +68,15 @@ flowchart TD
 
 ## **Web Server Endpoints**
 
-The device talks to its server through three endpoints: `GET /api/setup`, `GET /api/display` and `POST /api/log`. The [BYOS guide](https://docs.trmnl.com/go/diy/byos#api) documents the request headers, every field the firmware reads, the filename rules and the image size + format for each model.
+The standard firmware talks to its server through three endpoints: `GET /api/setup`, `GET /api/display` and `POST /api/log`. The [BYOS guide](https://docs.trmnl.com/go/diy/byos#api) documents the request headers, every field the firmware reads, the filename rules and the image size + format for each model.
+
+With `TRMNL_LOCAL_SERVER`, firmware skips log uploads on every radio. It also
+omits the optional `Diagnostics` and `Log-Level` headers and does not read or
+write the flash log queue. Standard firmware may still send older entries when
+restored. Serial logging and normal display telemetry stay available.
+
+Pass local environment names to `python3 scripts/check_local_logging.py` to
+check the built application images. With no arguments it checks the local presets.
 
 ## **Power consumption**
 

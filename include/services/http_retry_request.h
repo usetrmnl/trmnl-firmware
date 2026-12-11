@@ -17,7 +17,7 @@ class HTTPClient;
 // the same way.
 struct HttpRetryRequestConfig {
   String url;                      // what to GET
-  String apiBaseUrl;               // `headers` are sent only to hops whose URL starts with this
+  String apiBaseUrl;               // `headers` are sent only to hops on this origin
   HttpHeaderList headers;          // API auth/metadata headers (ID, Access-Token, ...)
   uint32_t readTimeoutSeconds = 0; // 0 = HTTP_DEFAULT_TIMEOUT_MS
 };
