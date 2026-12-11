@@ -142,6 +142,24 @@ General.describe "Portal" do
       end
     end
 
+    # The empty slots have no keys (writeWifiCredentials() in lib/wificaptive/src/WifiCaptive.cpp
+    # removes them), and the Arduino core's Preferences::getString() logs an error for every
+    # missing key, blocking on the UART for several ms per line. readWifiCredentials() reads only
+    # the keys a slot has. :smoke so it runs on the X and gen 2 by default: the OG envs build
+    # with CORE_DEBUG_LEVEL=0, which leaves those error logs out.
+    it "a wake reads the saved networks without NVS errors", :smoke do
+      dev.boot_asleep do |s|
+        s.wait_for_deep_sleep
+        c = s.status["console_total"]
+        n = dev.mock.cursor
+        s.wake
+        dev.mock.wait_for_request("/api/display", after: n, timeout: 240)
+        s.wait_for_deep_sleep(timeout: 120)
+        errors = s.console(c).grep(/Preferences\.cpp.*wifi_\d+_/)
+        expect(errors).to be_empty, errors.first(5).join("\n")
+      end
+    end
+
     it "wifi failures on timer wakes end with the wifi error" do
       dev.boot_asleep do |s|
         s.wait_for_deep_sleep
