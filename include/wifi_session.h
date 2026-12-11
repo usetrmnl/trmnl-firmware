@@ -23,3 +23,8 @@ void wifiSessionInit(void);
  *        (false on timer wakes: the quiet retries leave the current image up)
  */
 void wifiSessionConnect(bool should_show_error_now);
+
+#ifdef TRMNL_LOCAL_SERVER
+// After the last required transfer. Timed refreshes release active radios before panel work.
+void wifiSessionFinishTransfer();
+#endif

@@ -23,6 +23,10 @@ void frameInit(void);
 // Fetches the screen from /api/display, shows it (or the error), then handles what the response asks for
 static void showScreen(bool should_show_error_now) {
   https_request_err_e request_result = downloadAndShow(battery_voltage);
+#ifdef TRMNL_LOCAL_SERVER
+  // Covers terminal failures before a warning or retry sleep. A screen wipe has already refetched.
+  wifiSessionFinishTransfer();
+#endif
   Log.info("%s [%d]: request result - %s\r\n", __FILE__, __LINE__, https_request_err_str(request_result));
   showImageTooBigIfNeeded(request_result);
   applyRetryPolicy(request_result, should_show_error_now); // may sleep
