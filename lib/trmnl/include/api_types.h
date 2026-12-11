@@ -23,6 +23,8 @@ enum class ApiDisplayOutcome {
   DeserializationError,
 };
 
+#define DEFAULT_FULL_REFRESH_EVERY 8
+
 struct ApiDisplayResponse {
   ApiDisplayOutcome outcome;
   String error_detail;
@@ -41,6 +43,7 @@ struct ApiDisplayResponse {
   String action;
   String verbose_logging;
   uint32_t power_good_timeout; // milliseconds FastEPD waits for panel power good; 0 = firmware default (60 s)
+  int full_refresh_every; // draws per full refresh
 };
 
 struct ApiDisplayInputs {
