@@ -82,7 +82,6 @@ const uint8_t u8_graytable[] = {
 
 #include "Group5.h"
 #include "bmp.h"
-#include "png_flip.h"
 
 static bool bMissingClockFix = false; // saved from the server; used where FastEPD has the clock fix (TRMNL X)
 
@@ -455,15 +454,7 @@ static ImageDrawResult draw_image(uint8_t *image_buffer, int data_size, int *pRe
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
     } else {
-         // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
-      if (data_size < 62 || image_buffer[0] != 'B' || image_buffer[1] != 'M') return ImageDrawResult::InvalidImage;
-      const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);
-      const int iBmpHeight = image_buffer[22] | (image_buffer[23] << 8);
-      if (iBmpWidth == 0 || iBmpHeight == 0 || (iBmpWidth / 8) * iBmpHeight > data_size - 62)
-        return ImageDrawResult::InvalidImage;
-      bmpNormalizePolarity(image_buffer, image_buffer + 62,
-                           (iBmpWidth / 8) * iBmpHeight); // palette may be [white, black]
-      flip_image(image_buffer + 62, iBmpWidth, iBmpHeight, false); // fix bottom-up bitmap images
+      if (!bmpSwapPixelLayout(image_buffer, data_size)) return ImageDrawResult::InvalidImage;
 #ifdef BB_EPAPER
       bbep.setMemoryMode(BBEP_MODE_1BPP);
       bbep.setBuffer(image_buffer + 62); // uncompressed 1-bpp bitmap

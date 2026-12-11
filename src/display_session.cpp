@@ -684,7 +684,9 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     Log.info("Free heap at before display - %d", ESP.getMaxAllocHeap());
     const auto draw = display_show_image(buffer, content_size, true);
     if (draw != ImageDrawResult::Shown) return drawFailure(draw);
-    if (!filesystem_file_exists("/current.png")) writeImageToFile("/current.bmp", buffer, content_size);
+    // The panel borrows the download buffer. Restore the BMP rows and polarity before caching it.
+    if (!filesystem_file_exists("/current.png") && bmpSwapPixelLayout(buffer, content_size))
+      writeImageToFile("/current.bmp", buffer, content_size);
     DisplayedImage::remember(imagePath);
 
     // Using filename from API response

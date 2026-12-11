@@ -83,6 +83,25 @@ void test_bmpNormalizePolarity_reversed(void) {
   TEST_ASSERT_EQUAL_HEX8(0x5a, pixels[1]);
 }
 
+void test_bmp_cache_preserves_rows_and_palette(void) {
+  for (bool reversed : {false, true}) {
+    auto bmp = readBMPFile("./test.bmp");
+    if (reversed) {
+      memset(&bmp[54], 255, 3);
+      memset(&bmp[58], 0, 3);
+    }
+    bmp[62] = 0x12;
+    bmp[62 + 479 * 100] = 0x34;
+    const auto original = bmp;
+    TEST_ASSERT_FALSE(bmpSwapPixelLayout(bmp.data(), 48061));
+    TEST_ASSERT_TRUE(bmpSwapPixelLayout(bmp.data(), bmp.size()));
+    TEST_ASSERT_EQUAL_HEX8(reversed ? 0xcb : 0x34, bmp[62]);
+    TEST_ASSERT_EQUAL_HEX8(reversed ? 0xed : 0x12, bmp[62 + 479 * 100]);
+    TEST_ASSERT_TRUE(bmpSwapPixelLayout(bmp.data(), bmp.size()));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(original.data(), bmp.data(), bmp.size());
+  }
+}
+
 void test_reject_incomplete_or_unsupported_bitmap(void) {
   auto bmp = readBMPFile("./test.bmp");
   bool reversed = false;
@@ -144,6 +163,7 @@ void process() {
   UNITY_BEGIN();
   RUN_TEST(test_parseBMPHeader_BMP_NO_ERR);
   RUN_TEST(test_parseBMPHeader_BMP_NO_ERR_reversed);
+  RUN_TEST(test_bmp_cache_preserves_rows_and_palette);
   RUN_TEST(test_bmpNormalizePolarity_standard);
   RUN_TEST(test_bmpNormalizePolarity_reversed);
   RUN_TEST(test_reject_incomplete_or_unsupported_bitmap);

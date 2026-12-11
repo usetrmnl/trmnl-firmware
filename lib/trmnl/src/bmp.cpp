@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <bmp.h>
 #include <inttypes.h>
 #include <trmnl_log.h>
@@ -83,4 +84,20 @@ void bmpNormalizePolarity(const uint8_t *data, uint8_t *pixels, uint32_t pixelBy
   for (uint32_t i = 0; i < pixelBytes; i++) {
     pixels[i] = ~pixels[i];
   }
+}
+
+bool bmpSwapPixelLayout(uint8_t *data, uint32_t size) {
+  if (!data || size < 62 || data[0] != 'B' || data[1] != 'M') return false;
+  const uint32_t width = data[18] | (data[19] << 8);
+  const uint32_t height = data[22] | (data[23] << 8);
+  const uint32_t stride = width / 8;
+  if (!stride || !height || stride * height > size - 62) return false;
+
+  uint8_t *pixels = data + 62;
+  bmpNormalizePolarity(data, pixels, stride * height);
+  for (uint32_t y = 0; y < height / 2; ++y) {
+    uint8_t *row = pixels + y * stride;
+    std::swap_ranges(row, row + stride, pixels + (height - 1 - y) * stride);
+  }
+  return true;
 }
