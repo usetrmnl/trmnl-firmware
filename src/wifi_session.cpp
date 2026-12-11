@@ -19,6 +19,47 @@
 #include <vector>
 #endif
 
+#ifdef TRMNL_LOCAL_SERVER
+#include <ESPmDNS.h>
+#include <radio_release.h>
+#ifdef BOARD_TRMNL_X
+#include <touch_i2c_lock.h>
+#include <x_hardware.h>
+#endif
+
+namespace {
+  RadioRelease radios;
+  bool scheduledSession = false;
+#ifdef BOARD_TRMNL_X
+  // The routing pointer is cleared on native fallback, even though the C5 is still powered.
+  Modem *startedModem = nullptr;
+#endif
+
+  void stopSessionRadios() {
+#ifdef BOARD_TRMNL_X
+    if (startedModem) {
+      g_modem = nullptr;
+      startedModem->endSession();
+      startedModem = nullptr;
+      iqs323_task_i2c_lock();
+      modem_power_down();
+      iqs323_task_i2c_unlock();
+    }
+#endif
+    if (WiFi.getMode() != WIFI_OFF) {
+      MDNS.end();
+      if (!WiFi.mode(WIFI_OFF)) Log_warn_serial("Wi-Fi shutdown deferred to deep sleep");
+    }
+  }
+} // namespace
+
+void wifiSessionFinishTransfer() {
+  const bool interactive = stay_awake_for_touchbar || special_function_chosen || special_function != SF_NONE;
+  const auto &reply = apiDisplayResult.response;
+  radios.finish(scheduledSession, interactive, reply.update_firmware || reply.reset_firmware, stopSessionRadios);
+}
+#endif
+
 void wifiSessionInit(void) { WifiCaptivePortal.setHostname(getWifiClientHostname()); }
 
 #ifdef BOARD_TRMNL_X
@@ -38,6 +79,9 @@ static void wifiSessionPrepareModem(void) {
   if (bModemNeeded) {
     modem_reset_target(); // Must be done BEFORE the instantiation of the class since it expects the modem to be ready
     static Modem modemInstance(115200);
+#if defined(TRMNL_LOCAL_SERVER)
+    startedModem = &modemInstance;
+#endif
     if (modemInstance.isInitialized()) {
       g_modem = &modemInstance;
     } else {
@@ -107,6 +151,9 @@ void wifiSessionConnect(bool should_show_error_now) {
 #else
 
   if (!WifiCaptivePortal.isPortalNeeded()) {
+#ifdef TRMNL_LOCAL_SERVER
+    scheduledSession = wakeup_reason == ESP_SLEEP_WAKEUP_TIMER && !should_show_error_now;
+#endif
     // WiFi saved, connection
     Log.info("%s [%d]: WiFi saved\r\n", __FILE__, __LINE__);
     int connection_res = connectWithSavedCredentials() ? 1 : 0;
@@ -116,6 +163,11 @@ void wifiSessionConnect(bool should_show_error_now) {
     // Check if connected
     if (connection_res) {
       String ip = String(WiFi.localIP());
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+      // On a C5 join the S3 station is idle. All subsequent transfers use the modem.
+      if (scheduledSession && usesModemNetwork() && !WiFi.mode(WIFI_OFF))
+        Log_warn_serial("S3 Wi-Fi still active during C5 transfer");
+#endif
       Log.info("%s [%d]:wifi_connection [DEBUG]: Connected: %s\r\n", __FILE__, __LINE__, ip.c_str());
       preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
     } else {
@@ -124,6 +176,9 @@ void wifiSessionConnect(bool should_show_error_now) {
       }
 
       Log_fatal_submit("Connection failed! WL Status: %d", WiFi.status());
+#ifdef TRMNL_LOCAL_SERVER
+      wifiSessionFinishTransfer();
+#endif
 
       wifiErrorDeepSleep();
     }

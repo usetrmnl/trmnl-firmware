@@ -1,6 +1,18 @@
 #include <Arduino.h>
 #include <ArduinoLog.h>
 #include <misc/clock.h>
+#include <ntp_policy.h>
+
+#ifdef TRMNL_LOCAL_SERVER
+#include <config.h>
+#endif
+
+#if defined(TRMNL_LOCAL_SERVER) && __has_include("esp_rtc_time.h")
+#define TRMNL_HAS_RTC_COOLDOWN
+#include "esp_rtc_time.h"
+
+RTC_DATA_ATTR static uint64_t last_ntp_failure_us = 0;
+#endif
 
 #include "esp_sntp.h"
 
@@ -21,29 +33,38 @@ uint32_t Clock::getTime() {
 // Not sure if WiFiClientSecure checks the validity date of the certificate.
 // Setting clock just to be sure...
 bool Clock::setTimeFromNTP() {
-  int iDeltaTime;
   Preferences prefs;
-
   prefs.begin("data");
-  uint32_t u32Epoch = prefs.getUInt("last_sync", 0); // Get the last time sync time
-  iDeltaTime = getTime() - u32Epoch;                 // Number of seconds since the last sync
-  Log.info("%s [%d]: epoch time: %d iDelta: %d\r\n", __FILE__, __LINE__, getTime(), iDeltaTime);
-  if (u32Epoch != 0 && iDeltaTime > 0 && iDeltaTime < 24 * 60 * 60) { // Less than 24h, no need to sync the time
-    Log.info("%s [%d]: Skipping time sync\r\n", __FILE__, __LINE__);
+  bool localHttp = false;
+#ifdef TRMNL_LOCAL_SERVER
+  localHttp = prefs.getString(PREFERENCES_API_URL, API_BASE_URL).startsWith("http://");
+#endif
+#ifdef TRMNL_HAS_RTC_COOLDOWN
+  if (localHttp && NtpPolicy::coolingDown(esp_rtc_get_time_us(), last_ntp_failure_us)) {
+    prefs.end();
+    return false;
+  }
+#endif
+  const uint32_t lastSync = prefs.getUInt("last_sync", 0);
+  const uint32_t now = lastSync ? getTime() : 0;
+  if (lastSync && now >= lastSync && now - lastSync < 24 * 60 * 60) {
     prefs.end();
     return true;
   }
-  String ntp = prefs.getString("ntp_server", "time.google.com");
 
-  Log.info("%s [%d]: Using NTP: %s, fallback: pool.ntp.org\r\n", __FILE__, __LINE__, ntp.c_str());
-
-  bool sync_status = sync(prefs, ntp);
-
+  String ntp = prefs.getString("ntp_server", "");
+  ntp.trim();
+  if (ntp.isEmpty()) ntp = "time.google.com";
+  Log.info("%s [%d]: Using NTP: %s\r\n", __FILE__, __LINE__, ntp.c_str());
+  bool sync_status = sync(prefs, ntp, localHttp);
+#ifdef TRMNL_HAS_RTC_COOLDOWN
+  last_ntp_failure_us = localHttp && !sync_status ? esp_rtc_get_time_us() : 0;
+#endif
   prefs.end();
   return sync_status;
 }
 
-bool Clock::sync(Preferences &prefs, const String &ntpServer) {
+bool Clock::sync(Preferences &prefs, const String &ntpServer, bool localHttp) {
   bool sync_status = false;
   struct tm timeinfo = {};
   esp_sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
@@ -52,7 +73,7 @@ bool Clock::sync(Preferences &prefs, const String &ntpServer) {
   // function (and the caller's String) is gone: hand it storage that stays.
   static char server[256];
   strlcpy(server, ntpServer.c_str(), sizeof(server));
-  configTime(0, 0, server, "pool.ntp.org");
+  configTime(0, 0, server, localHttp ? nullptr : "pool.ntp.org");
 
   for (int i = 0; i < SNTP_MAX_SERVERS; i++) {
     const char *srv = esp_sntp_getservername(i);
@@ -68,7 +89,8 @@ bool Clock::sync(Preferences &prefs, const String &ntpServer) {
   // or not NTP answered.
   bool synced = false;
   const uint32_t start_ms = millis();
-  while (millis() - start_ms < CLOCK_SNTP_TIMEOUT_MS) {
+  const uint32_t timeout = localHttp ? NtpPolicy::LOCAL_WAIT_MS : CLOCK_SNTP_TIMEOUT_MS;
+  while (millis() - start_ms < timeout) {
     if (esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
       synced = true;
       break;

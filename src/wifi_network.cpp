@@ -72,8 +72,17 @@ bool connectWithSavedCredentials(void) {
 #ifdef BOARD_TRMNL_X
   if (g_modem) {
     WifiCredentials creds = WifiCaptivePortal.getLastCredentials();
-    if (creds.is5GHz && !creds.isEnterprise)
-      return g_modem->connectToNetwork(creds.ssid, creds.pswd, getWifiClientHostname());
+    if (creds.is5GHz && !creds.isEnterprise) {
+      if (g_modem->connectToNetwork(creds.ssid, creds.pswd, getWifiClientHostname())) return true;
+#if defined(TRMNL_LOCAL_SERVER)
+      // The setup, clock, HTTP, log and OTA clients all check this pointer. The fallback may
+      // succeed even if updating the saved index fails, so never route this wake through the C5.
+      g_modem = nullptr;
+      Log_info("Modem join failed, trying saved 2.4 GHz networks");
+#else
+      return false;
+#endif
+    }
   }
 #endif
 
@@ -99,6 +108,12 @@ bool ensureWifiConnected(void) {
     return false;
   }
 
+#if defined(TRMNL_LOCAL_SERVER) && ESP_ARDUINO_VERSION_MAJOR >= 3
+  // reconnect() reuses the driver's pinned BSSID, even if it has disappeared.
+  // Give saved personal networks the same short hint and full fallback as a fresh wake.
+  const auto creds = WifiCaptivePortal.getLastCredentials();
+  if (!creds.isEnterprise && !creds.is5GHz) return connectWithSavedCredentials();
+#endif
   WiFi.reconnect();
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < WIFI_RECONNECT_TIMEOUT_MS)

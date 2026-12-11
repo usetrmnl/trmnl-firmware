@@ -9,27 +9,19 @@
 
 #include "modem.h"
 
-bool ClockX::sync(Preferences &prefs, const String &ntpServer) {
+bool ClockX::sync(Preferences &prefs, const String &ntpServer, bool localHttp) {
   if (!(g_modem && WifiCaptivePortal.getLastCredentials().is5GHz)) {
-    return Clock::sync(prefs, ntpServer);
+    return Clock::sync(prefs, ntpServer, localHttp);
   }
 
-  bool sync_status = false;
-  struct tm timeinfo;
-
-  time_t t = g_modem->getSntpTime();
-  if (t > 0) {
-    struct timeval tv = {t, 0};
-    settimeofday(&tv, nullptr);
-    getLocalTime(&timeinfo);
-    sync_status = true;
-    Log.info("%s [%d]: Time synchronization via modem succeed!\r\n", __FILE__, __LINE__);
-    prefs.putUInt("last_sync", getTime()); // save epoch time of last sync
-  } else {
-    Log.info("%s [%d]: Time synchronization via modem failed...\r\n", __FILE__, __LINE__);
-  }
+  const time_t t = g_modem->getSntpTime(ntpServer, localHttp);
+  if (t <= 0) return false;
+  struct timeval tv = {t, 0};
+  struct tm timeinfo = {};
+  if (settimeofday(&tv, nullptr) != 0 || !getLocalTime(&timeinfo, 200)) return false;
+  prefs.putUInt("last_sync", static_cast<uint32_t>(t));
   Log.info("%s [%d]: Current time - %s\r\n", __FILE__, __LINE__, asctime(&timeinfo));
-  return sync_status;
+  return true;
 }
 
 #endif // INCLUDE_CLOCK_X
