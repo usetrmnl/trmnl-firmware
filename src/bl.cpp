@@ -55,7 +55,6 @@ void bl_init(void) {
   // network). Not after a software restart, such as the one after every update.
   if (esp_reset_reason() == ESP_RST_POWERON && findNetwork(QA_NETWORK_SSID)) {
     checkPanelPower();
-    display_sleep();
     goToSleep();
   }
 #endif
@@ -74,8 +73,7 @@ void bl_init(void) {
 
   // display go to sleep
   Log_info("%s [%d]: BL done, going to sleep...", __FILE__, __LINE__);
-  display_sleep();
-  goToSleep();
+  finishDisplayAndSleep();
 } /* bl_init() */
 
 /**

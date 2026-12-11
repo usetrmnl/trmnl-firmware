@@ -133,9 +133,9 @@ uint32_t iqs323_task_get_error_count(void);
 /**
  * @brief Cleanup and delete the IQS323 task
  *
- * Call before system shutdown or if task is no longer needed.
+ * False if it is still running and may own the shared I2C bus.
  */
-void iqs323_task_deinit(void);
+bool iqs323_task_deinit(void);
 
 /**
  * @brief Lock I2C bus - pauses IQS323 task's I2C operations
