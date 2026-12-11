@@ -41,6 +41,7 @@ struct ApiDisplayResponse {
   String action;
   String verbose_logging;
   uint32_t power_good_timeout; // milliseconds FastEPD waits for panel power good; 0 = firmware default (60 s)
+  bool keep_wifi_on; // wait for the next check-in awake with Wi-Fi connected, not in deep sleep
 };
 
 struct ApiDisplayInputs {
