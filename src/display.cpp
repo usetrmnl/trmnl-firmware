@@ -577,16 +577,16 @@ static void refresh_fastepd(bool bSkipClear) {
 /**
  * @brief Function to show the image on the display
  * @param image_buffer pointer to the uint8_t image buffer
- * @return none
+ * @return false when it could not draw
  */
-void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear) {
+bool display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear) {
   int iRefreshMode;
   bool bAlloc;
 
   Log_info("display_show_image start");
   Log_info("maximum_compatibility = %d\n", apiDisplayResult.response.maximum_compatibility);
   if (!draw_image(image_buffer, data_size, &iRefreshMode, &bAlloc)) {
-    return;
+    return false;
   }
   Log_info("Display refresh start");
   save_temp_profile_from_api();
@@ -596,7 +596,7 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
 #endif // !BOARD_TRMNL_FRAME
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
-    return;
+    return false;
   }
 #else
 #ifdef BOARD_TRMNL_X // the other FastEPD boards pin a FastEPD without setPowerTimeout
@@ -606,6 +606,7 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
 #endif
   iUpdateCount++;
   Log_info("display_show_image end");
+  return true;
 }
 /**
  * @brief Function to got the display to the sleep
