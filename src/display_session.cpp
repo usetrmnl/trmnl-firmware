@@ -13,6 +13,7 @@
 #include <display_session.h>
 #include <filesystem.h>
 #include <globals.h>
+#include <http_result_handling.h>
 #include <logging_parcers.h>
 #include <png.h>
 #include <power.h>
@@ -58,9 +59,46 @@ static void writeSpecialFunction(SPECIAL_FUNCTION function) {
   }
 }
 
+// A panel or allocation failure says nothing about the cached bytes. Only discard a bad decode.
+static https_request_err_e drawFailure(ImageDrawResult result, const char *cachedPath = nullptr) {
+  if (result == ImageDrawResult::NoMemory) return HTTPS_OUT_OF_MEMORY;
+  if (result == ImageDrawResult::PanelFailed) return HTTPS_DISPLAY_FAILED;
+  if (cachedPath) filesystem_file_delete(cachedPath);
+  return HTTPS_WRONG_IMAGE_FORMAT;
+}
+
+// Keep the last good cache entry through allocation and transient filesystem failures.
+static https_request_err_e readCachedFrame(const char *path, uint8_t **data, size_t &size) {
+  FileReadError error;
+  size = filesystem_read_and_allocate(path, data, &error);
+  if (size) return HTTPS_NO_ERR;
+  if (error == FileReadError::NoMemory) return HTTPS_OUT_OF_MEMORY;
+  if (error == FileReadError::InvalidData) filesystem_file_delete(path);
+  return HTTPS_WRONG_IMAGE_SIZE;
+}
+
+// Rewind and send-to-me draw their own frame. Do not re-enter the playlist cache path.
+static https_request_err_e redrawCachedFrame(const char *path) {
+  uint8_t *data = nullptr;
+  size_t size;
+  const auto read = readCachedFrame(path, &data, size);
+  if (read != HTTPS_NO_ERR) return read;
+  bool reversed = false;
+  const bool bitmap = !strcmp(path, "/last.bmp") || !strcmp(path, "/current.bmp");
+  const bool invalidBmp = bitmap && parseBMPHeader(data, size, reversed) != BMP_NO_ERR;
+  const auto draw = invalidBmp ? ImageDrawResult::InvalidImage : display_show_image(data, size, true);
+  free(data);
+  if (draw != ImageDrawResult::Shown) return drawFailure(draw, path);
+  need_to_refresh_display = 1;
+  return HTTPS_NO_ERR;
+}
+
 https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
   https_request_err_e result = HTTPS_NO_ERR;
-  int file_size = 0;
+  status = false;
+  filename[0] = '\0';
+  if (apiResponse.image_url.length() >= sizeof(filename)) return HTTPS_RESPONSE_CODE_INVALID;
+  apiResponse.image_url.toCharArray(filename, sizeof(filename));
 
   if (apiResponse.verbose_logging.length() > 0) {
     bool enabled = (apiResponse.verbose_logging == "debug");
@@ -86,7 +124,6 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
         Log.info("%s [%d]: image_url: %s\r\n", __FILE__, __LINE__, image_url.c_str());
         Log.info("%s [%d]: image url end with: %d\r\n", __FILE__, __LINE__, image_url.endsWith("/setup-logo.bmp"));
 
-        image_url.toCharArray(filename, image_url.length() + 1);
         // check if plugin is applied
         bool flag = preferences.getBool(PREFERENCES_DEVICE_REGISTERED_KEY, false);
         Log.info("%s [%d]: flag: %d\r\n", __FILE__, __LINE__, flag);
@@ -184,7 +221,6 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
             Log.info("%s [%d]: image_url: %s\r\n", __FILE__, __LINE__, image_url.c_str());
             Log.info("%s [%d]: image url end with: %d\r\n", __FILE__, __LINE__, image_url.endsWith("/setup-logo.bmp"));
 
-            image_url.toCharArray(filename, image_url.length() + 1);
             // check if plugin is applied
             bool flag = preferences.getBool(PREFERENCES_DEVICE_REGISTERED_KEY, false);
             Log.info("%s [%d]: flag: %d\r\n", __FILE__, __LINE__, flag);
@@ -260,7 +296,6 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
             Log.info("%s [%d]: image_url: %s\r\n", __FILE__, __LINE__, image_url.c_str());
             Log.info("%s [%d]: image url end with: %d\r\n", __FILE__, __LINE__, image_url.endsWith("/setup-logo.bmp"));
 
-            image_url.toCharArray(filename, image_url.length() + 1);
             // check if plugin is applied
             bool flag = preferences.getBool(PREFERENCES_DEVICE_REGISTERED_KEY, false);
             Log.info("%s [%d]: flag: %d\r\n", __FILE__, __LINE__, flag);
@@ -307,58 +342,10 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
       case SF_REWIND: {
         String action = apiResponse.action;
         if (action.equals("rewind")) {
-          status = false;
-          result = HTTPS_SUCCESS;
-          Log.info("%s [%d]: rewind success\r\n", __FILE__, __LINE__);
-
-          bool image_reverse = false;
-          bool file_check_bmp = true;
-          image_err_e image_proccess_response = PNG_WRONG_FORMAT;
-          bmp_err_e bmp_proccess_response = BMP_NOT_BMP;
-
-          String last_dot_file = filesystem_file_exists("/last.bmp") ? "/last.bmp" : "/last.png";
-          if (last_dot_file == "/last.bmp") {
-            Log.info("Rewind BMP\n\r");
-            buffer = (uint8_t *)malloc(DISPLAY_BMP_IMAGE_SIZE);
-            file_check_bmp = filesystem_read_from_file(last_dot_file.c_str(), buffer, DISPLAY_BMP_IMAGE_SIZE);
-            bmp_proccess_response = parseBMPHeader(buffer, image_reverse);
-          } else if (last_dot_file == "/last.png") {
-            Log.info("Rewind PNG\n\r");
-            buffer = display_read_file(last_dot_file.c_str(), &file_size);
-            // NULL without a previous image: nothing to show
-            image_proccess_response = buffer ? PNG_NO_ERR : PNG_WRONG_FORMAT;
-          }
-
-          if (file_check_bmp) {
-            switch (image_proccess_response) {
-            case PNG_NO_ERR: {
-              Log.info("Showing image\n\r");
-              display_show_image(buffer, file_size, true);
-              need_to_refresh_display = 1;
-            } break;
-            default: {
-            } break;
-            }
-            switch (bmp_proccess_response) {
-            case BMP_NO_ERR: {
-              Log.info("Showing image\n\r");
-              display_show_image(buffer, DISPLAY_BMP_IMAGE_SIZE, true);
-              need_to_refresh_display = 1;
-            } break;
-            default: {
-            } break;
-            }
-          } else {
-            if (buffer) {
-              free(buffer);
-              buffer = nullptr;
-            }
-            showMessageWithLogo(MSG_FORMAT_ERROR);
-          }
+          return redrawCachedFrame(filesystem_file_exists("/last.bmp") ? "/last.bmp" : "/last.png");
         } else if (action.equals("guest_mode") && apiResponse.image_url.length() > 0) {
           // Server returned previous screen, or a guest-mode screen; attempt to display from cache
           Log_info("Rewind: server sent the previous screen %s", apiResponse.filename.c_str());
-          apiResponse.image_url.toCharArray(filename, apiResponse.image_url.length() + 1);
           new_filename = apiResponse.filename;
           if (filesystem_fixed_file_exists(new_filename)) {
             status = false;
@@ -378,19 +365,8 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
 
         if (action.equals("send_to_me")) {
           status = false;
-          result = HTTPS_NO_ERR; // already drawn: skips downloadAndShow()'s cached image path
-          Log.info("%s [%d]: send_to_me success\r\n", __FILE__, __LINE__);
-
-          // Redraw the last image, which the loading screen (and the TRMNL X's menu) covers. A PNG or
-          // JPEG is cached under its name, a BMP only as /current.bmp.
           const char *path = filesystem_file_exists(DisplayedImage::get()) ? DisplayedImage::get() : "/current.bmp";
-          buffer = display_read_file(path, &file_size);
-          if (buffer && file_size > 0) {
-            display_show_image(buffer, file_size, true);
-            need_to_refresh_display = 1;
-          }
-          free(buffer);
-          buffer = nullptr;
+          return redrawCachedFrame(path);
         } else {
           Log.error("%s [%d]: send_to_me failed\r\n", __FILE__, __LINE__);
         }
@@ -406,7 +382,6 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
             Log.info("%s [%d]: image_url: %s\r\n", __FILE__, __LINE__, image_url.c_str());
             Log.info("%s [%d]: image url end with: %d\r\n", __FILE__, __LINE__, image_url.endsWith("/setup-logo.bmp"));
 
-            image_url.toCharArray(filename, image_url.length() + 1);
             // check if plugin is applied
             bool flag = preferences.getBool(PREFERENCES_DEVICE_REGISTERED_KEY, false);
             Log.info("%s [%d]: flag: %d\r\n", __FILE__, __LINE__, flag);
@@ -482,6 +457,16 @@ static ApiDisplayInputs loadApiDisplayInputs(Preferences &preferences, float bat
   return inputs;
 }
 
+// Verified partial refresh requires both images to pass the SHA-256 check.
+// Other profiles retain their existing playlist behavior.
+static bool comparisonCandidate(const char *path) {
+#if defined(TRMNL_FASTEPD_PARTIAL) && defined(TRMNL_VERIFIED_PARTIAL_REFRESH)
+  return image_hash::isPath(path);
+#else
+  return true;
+#endif
+}
+
 https_request_err_e downloadAndShow(float batteryVoltage) {
   image_err_e png_res = PNG_DECODE_ERR;
   bmp_err_e bmp_res = BMP_NOT_BMP;
@@ -495,6 +480,7 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   last_panel_power_on_ms = 0; // the server has it; a wake that does not draw must not send it again
 
   https_request_err_e result = handleApiDisplayResponse(apiDisplayResult.response);
+  if (requestIsFailure(result)) return result;
   if (apiDisplayResult.response.filename.startsWith("screen_wiper")) {
     // Guard against re-fetching forever if the wiper is the only playlist item
     static bool wiped_this_wake = false;
@@ -512,9 +498,13 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   }
 
   if (!status && result == HTTPS_SUCCESS) { // this means we already have this image stored in SPIFFS
-    char szTemp[36];
+    char szTemp[IMAGE_PATH_SIZE];
     filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);
-    if (DisplayedImage::matches(szTemp)) {
+    bool unchanged = DisplayedImage::matches(szTemp);
+#if defined(TRMNL_FASTEPD_PARTIAL) && defined(TRMNL_VERIFIED_PARTIAL_REFRESH)
+    if (unchanged && image_hash::isPath(szTemp)) unchanged = display_can_skip_verified();
+#endif
+    if (unchanged) {
       // We just displayed the same image, don't refresh the display
       Log.info("%s [%d]: The image hasn't changed since the last wakeup, don't refresh the display.\r\n", __FILE__,
                __LINE__);
@@ -522,6 +512,10 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
       return result;
     }
     if (!filesystem_file_exists(szTemp)) {
+#ifdef PARALLEL_EPD
+      // A BMP fallback can never satisfy a content-addressed PNG request.
+      if (image_hash::isPath(szTemp)) return HTTPS_WRONG_IMAGE_SIZE;
+#endif
       // BMPs aren't cached under their filename (e.g. after a sleep special function); redraw /current.bmp
       buffer = nullptr;
       size_t current_size = 0;
@@ -535,24 +529,25 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
         return result;
       }
       Log_info("%s isn't cached; showing /current.bmp", szTemp);
-      display_show_image(buffer, current_size, true);
+      bool reversed = false;
+      const auto draw = parseBMPHeader(buffer, current_size, reversed) == BMP_NO_ERR
+                          ? display_show_image(buffer, current_size, true)
+                          : ImageDrawResult::InvalidImage;
       free(buffer);
       buffer = nullptr;
+      if (draw != ImageDrawResult::Shown) return drawFailure(draw, "/current.bmp");
       DisplayedImage::remember(szTemp);
       return result;
     }
-    DisplayedImage::remember(szTemp);
     Log.info("%s [%d]: Reading %s from SPIFFS\r\n", __FILE__, __LINE__, szTemp);
-    size_t content_size = filesystem_read_and_allocate(szTemp, &buffer);
-    if (!buffer || content_size == 0) {
-      filesystem_file_delete(szTemp);
-      Log_error_submit("Cached image is empty or unreadable: %s", szTemp);
-      return HTTPS_WRONG_IMAGE_SIZE;
-    }
+    size_t content_size;
+    const auto read = readCachedFrame(szTemp, &buffer, content_size);
+    if (read != HTTPS_NO_ERR) return read;
     Log.info("%s [%d]: Decoding image...\r\n", __FILE__, __LINE__);
-    display_show_image(buffer, content_size, true);
+    const auto draw = display_show_image(buffer, content_size, true, false, comparisonCandidate(szTemp));
     free(buffer);
     buffer = nullptr;
+    if (draw != ImageDrawResult::Shown) return drawFailure(draw, szTemp);
     DisplayedImage::remember(szTemp); // current image becomes the previous image
       // Rotate NVS path keys: last ← current ← szTemp
     String _curPath = preferences.getString(PREFERENCES_CURRENT_PATH_KEY, "");
@@ -602,10 +597,12 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     ~BufferGuard() { buffer = nullptr; }
   } bufferGuard;
 
+  if (!buffer || !content_size) return HTTPS_WRONG_IMAGE_SIZE;
   bool isPNG = imageRequest.contentType() == "image/png";
   bool isJPEG = imageRequest.contentType() == "image/jpeg";
   if (content_size >= 2 && buffer[0] == 'B' && buffer[1] == 'M') {
     isPNG = false;
+    isJPEG = false;
     Log.info("BMP file detected");
   }
 
@@ -618,36 +615,44 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     Log.info("%s [%d]: Received successfully; WiFi off.\r\n", __FILE__, __LINE__);
   }
 
+  char imagePath[IMAGE_PATH_SIZE];
+  filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), imagePath);
+#ifdef PARALLEL_EPD
+  // Reject before parsing, driving the panel, evicting old files, or publishing the cache entry.
+  if (!filesystem_verify_image(imagePath, buffer, content_size)) return HTTPS_WRONG_IMAGE_FORMAT;
+#endif
   bool image_reverse = false;
   if (isPNG)
     png_res = parsePNGHeader(buffer, content_size); // the decoder reports nothing back
-  else if (isJPEG)
+  else if (isJPEG) {
+    if (content_size < 4 || buffer[0] != 0xff || buffer[1] != 0xd8) return HTTPS_WRONG_IMAGE_FORMAT;
     png_res = PNG_NO_ERR;
+  }
   if (png_res == PNG_NO_ERR && (isPNG || isJPEG)) {
-    char szTemp[36];
-    filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);
     Log.info("%s [%d]: Decoding %s\r\n", __FILE__, __LINE__, (isPNG) ? "png" : "jpeg");
-    display_show_image(buffer, content_size, true); // PNG and JPEG decoders leave the buffer intact
-    Log.info("%s [%d]: Writing %s to SPIFFS\r\n", __FILE__, __LINE__, szTemp);
-    filesystem_purge_old_file(szTemp); // try to delete the old version or older than 24h
-    writeImageToFile(szTemp, buffer, content_size);
-    DisplayedImage::remember(szTemp); // current image becomes the previous image
+    const auto draw = display_show_image(buffer, content_size, true, false, comparisonCandidate(imagePath));
+    if (draw != ImageDrawResult::Shown) return drawFailure(draw);
+    if (!writeImageToFile(imagePath, buffer, content_size, true)) {
+      // The panel changed but there is no durable copy. Keep the old NVS paths for recovery.
+      return result == HTTPS_PLUGIN_NOT_ATTACHED ? result : HTTPS_SUCCESS;
+    }
+    DisplayedImage::remember(imagePath); // current image becomes the previous image
     String _curPath = preferences.getString(PREFERENCES_CURRENT_PATH_KEY, "");
     String _lastPath = preferences.getString(PREFERENCES_LAST_PATH_KEY, "");
-    if (!_curPath.isEmpty() && (_curPath != String(szTemp) || _lastPath.isEmpty()))
+    if (!_curPath.isEmpty() && (_curPath != String(imagePath) || _lastPath.isEmpty()))
       preferences.putString(PREFERENCES_LAST_PATH_KEY, _curPath);
-    preferences.putString(PREFERENCES_CURRENT_PATH_KEY, String(szTemp));
+    preferences.putString(PREFERENCES_CURRENT_PATH_KEY, String(imagePath));
 #ifdef BOARD_TRMNL_X
-    update_playlist_order(preferences, szTemp, _curPath.c_str());
+    update_playlist_order(preferences, imagePath, _curPath.c_str());
 #endif
-    preferences.putString(PREFERENCES_BROWSE_PATH_KEY, String(szTemp));
+    preferences.putString(PREFERENCES_BROWSE_PATH_KEY, String(imagePath));
   } else if (!isPNG && !isJPEG) {
-    bmp_res = parseBMPHeader(buffer, image_reverse);
+    bmp_res = parseBMPHeader(buffer, content_size, image_reverse);
+    if (bmp_res != BMP_NO_ERR) return HTTPS_WRONG_IMAGE_FORMAT;
     Log.info("%s [%d]: BMP Parsing result: %d\r\n", __FILE__, __LINE__, bmp_res);
   }
   Serial.println();
-  String error = "";
-  String png_error = ""; // its own string: the bmp switch below always runs too and would overwrite it
+  String png_error;
 
   switch (png_res) {
   case PNG_NO_ERR: {
@@ -675,18 +680,12 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     break;
   }
 
-  switch (bmp_res) {
-  case BMP_NO_ERR: {
-    if (!filesystem_file_exists("/current.png")) {
-      writeImageToFile("/current.bmp", buffer, content_size);
-    }
+  if (bmp_res == BMP_NO_ERR) {
     Log.info("Free heap at before display - %d", ESP.getMaxAllocHeap());
-    display_show_image(buffer, content_size, true);
-    {
-      char szTemp[36];
-      filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);
-      DisplayedImage::remember(szTemp);
-    }
+    const auto draw = display_show_image(buffer, content_size, true);
+    if (draw != ImageDrawResult::Shown) return drawFailure(draw);
+    if (!filesystem_file_exists("/current.png")) writeImageToFile("/current.bmp", buffer, content_size);
+    DisplayedImage::remember(imagePath);
 
     // Using filename from API response
     new_filename = apiDisplayResult.response.filename;
@@ -695,27 +694,9 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
     Log.info("%s [%d]: New filename - %s\r\n", __FILE__, __LINE__, new_filename.c_str());
 
     if (result != HTTPS_PLUGIN_NOT_ATTACHED) result = HTTPS_SUCCESS;
-  } break;
-  case BMP_NOT_BMP: {
-    error = "First two header bytes are invalid!";
-  } break;
-  case BMP_BAD_SIZE: {
-    error = "BMP width, height or size are invalid";
-  } break;
-  case BMP_COLOR_SCHEME_FAILED: {
-    error = "BMP color scheme is invalid";
-  } break;
-  case BMP_INVALID_OFFSET: {
-    error = "BMP header offset is invalid";
-  } break;
-  default:
-    break;
   }
 
   if (isPNG && png_res != PNG_NO_ERR) {
-    char szTemp[36];
-    filesystem_fix_filename(apiDisplayResult.response.filename.c_str(), szTemp);
-    filesystem_file_delete(szTemp);
     Log_error_submit("error parsing image file - %s", png_error.c_str());
 
     return HTTPS_WRONG_IMAGE_FORMAT;

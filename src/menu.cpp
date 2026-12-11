@@ -21,6 +21,7 @@
 #include <trmnl_log.h>
 
 #include "cached_images.h"
+#include "displayed_image.h"
 #include "fireworks.h"
 #include "fonts.h"
 #include "messages.h"
@@ -828,6 +829,7 @@ static menu_outcome_t run_menu_screens(SPECIAL_FUNCTION *function) {
 }
 
 bool menu_open(const menu_controls_t &controls) {
+  DisplayedImage::cover();
   Log_info("Opening menu");
   SPECIAL_FUNCTION function = SF_NONE;
   menu_controls = &controls;
@@ -875,6 +877,7 @@ bool menu_tutorial_done(const menu_controls_t &controls) {
 }
 
 void menu_open_tutorial(const menu_controls_t &controls) {
+  DisplayedImage::cover();
   Log_info("Opening the tutorial");
   menu_controls = &controls;
   if (controls.begin) controls.begin();
@@ -885,6 +888,7 @@ void menu_open_tutorial(const menu_controls_t &controls) {
 }
 
 bool menu_run_unlock_prompt(const menu_controls_t &controls) {
+  DisplayedImage::cover();
   menu_controls = &controls;
   if (controls.begin) controls.begin();
   bool held = run_hold_prompt(unlock_prompt, false) == HOLD_PROMPT_HELD;
@@ -895,6 +899,7 @@ bool menu_run_unlock_prompt(const menu_controls_t &controls) {
 }
 
 void menu_run_ship_check(const menu_controls_t &controls, const menu_tutorial_t &check) {
+  DisplayedImage::cover();
   Log_info("Opening the ship check");
   menu_controls = &controls;
   if (controls.begin) controls.begin();

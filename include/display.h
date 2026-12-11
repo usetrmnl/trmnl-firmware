@@ -2,10 +2,18 @@
 #define DISPLAY_H
 
 #include <Arduino.h>
+
+#include "image_draw.h"
 #ifndef _NO_DEV_CONFIG_
 #include "config.h"
 #endif
 #include "x_hardware.h" // the TRMNL X IO expander functions were declared here; existing callers rely on it
+
+// Direct-drive FastEPD panels keep independent current, previous and scratch buffers.
+// The IT8951 controller owns its own frame state and needs a different restore path.
+#if defined(PARALLEL_EPD) && !defined(BOARD_SEEED_RETERMINAL_E1003) && defined(TRMNL_PARTIAL_REFRESH)
+#define TRMNL_FASTEPD_PARTIAL
+#endif
 
 enum MSG {
   NONE,
@@ -63,6 +71,10 @@ void display_init(void);
 void display_set_power_good_timeout_ms(uint32_t ms);
 #endif
 
+#if defined(TRMNL_FASTEPD_PARTIAL) && defined(TRMNL_VERIFIED_PARTIAL_REFRESH)
+bool display_can_skip_verified();
+#endif
+
 /**
  * @brief Function to reset the display
  * @param none
@@ -85,10 +97,11 @@ uint16_t display_width();
 /**
  * @brief Function to show the image on the display
  * @param image_buffer pointer to the uint8_t image buffer
- * @return none
+ * @param playlistFrame allow an opt-in FastEPD build to compare this image with the previous playlist frame
+ * @return Shown only after a successful update or a verified identical frame
  */
-
-void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear = false);
+ImageDrawResult display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool bSkipClear = false,
+                                   bool playlistFrame = false);
 
 /**
  * @brief Enable or disable light sleep at runtime

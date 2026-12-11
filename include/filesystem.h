@@ -2,22 +2,13 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <image_hash.h>
 
-/**
- * @brief Function to delete old versions of plugin images (by comparing the timestamp)
- *        It also deletes files that are older than 24h to keep SPIFFS from filling up
- * @param name filename
- * @return nothing
- */
-void filesystem_purge_old_file(const char *name);
-
-/**
- * @brief Function to read a file into a newly allocated buffer
- * @param name filename
- * @param out_buffer pointer to pointer of the output buffer
- * @return filesize in bytes or 0 if failed
- */
-size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer);
+#ifdef PARALLEL_EPD
+constexpr size_t IMAGE_PATH_SIZE = image_hash::PATH_SIZE;
+#else
+constexpr size_t IMAGE_PATH_SIZE = 36;
+#endif
 
 /**
  * @brief Function to init the filesystem
@@ -41,13 +32,16 @@ void filesystem_deinit(void);
  */
 void filesystem_purge_old_file(const char *name);
 
+enum class FileReadError { Unavailable, NoMemory, InvalidData };
+
 /**
  * @brief Function to read a file into a newly allocated buffer
  * @param name filename
  * @param out_buffer pointer to pointer of the output buffer
+ * @param error optional failure reason, meaningful only when the return value is zero
  * @return filesize in bytes or 0 if failed
  */
-size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer);
+size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer, FileReadError *error = nullptr);
 
 /**
  * @brief Function to read data from file
@@ -71,9 +65,10 @@ size_t filesystem_write_to_file(const char *name, uint8_t *in_buffer, size_t siz
  * @param name filename
  * @param in_buffer pointer to input buffer
  * @param size size of the input buffer
- * @return none
+ * @param purge_old remove stale versions only if the image fits the filesystem
+ * @return true when the entire file was written
  */
-void writeImageToFile(const char *name, uint8_t *in_buffer, size_t size);
+bool writeImageToFile(const char *name, uint8_t *in_buffer, size_t size, bool purge_old = false);
 
 /**
  * @brief Update the X playlist order NVS string after a new image becomes current.
@@ -86,14 +81,13 @@ void writeImageToFile(const char *name, uint8_t *in_buffer, size_t size);
  */
 void update_playlist_order(Preferences &preferences, const char *new_path, const char *prev_path);
 
-/**
- * @brief Function to shorten a filename (if needed) to fit the SPIFFS file length
- *        limit of 31 chars + 0 terminator, prefixing the root dir
- * @param src source filename
- * @param dest destination buffer (at least 33 bytes)
- * @return none
- */
-void filesystem_fix_filename(const char *src, char *dest);
+// Prefix the root and fit the filesystem name limit. On LittleFS a SHA-256 PNG keeps every digest bit.
+void filesystem_fix_filename(const char *src, char (&dest)[IMAGE_PATH_SIZE]);
+
+#ifdef PARALLEL_EPD
+// Check encoded PNG bytes before decoding, or accept ordinary filenames without hashing.
+bool filesystem_verify_image(const char *path, const uint8_t *data, size_t size);
+#endif
 
 /**
  * @brief Function to compare the current filename returned from the API server

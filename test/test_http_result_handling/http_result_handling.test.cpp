@@ -20,6 +20,13 @@ void test_api_errors_are_failures(void) {
   TEST_ASSERT_TRUE(requestIsFailure(HTTPS_IMAGE_FILE_TOO_BIG));
 }
 
+void test_failed_draw_retries_without_drawing_another_screen(void) {
+  TEST_ASSERT_TRUE(requestIsFailure(HTTPS_DISPLAY_FAILED));
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_DISPLAY_FAILED, false, 1) == RequestFailureAction::StayQuiet);
+  TEST_ASSERT_EQUAL(NONE, requestErrorScreen(HTTPS_DISPLAY_FAILED, false));
+  TEST_ASSERT_EQUAL(NONE, requestErrorScreen(HTTPS_DISPLAY_FAILED, true));
+}
+
 void test_success_resets_the_count(void) {
   TEST_ASSERT_TRUE(requestFailureAction(HTTPS_SUCCESS, false, 3) == RequestFailureAction::ResetCount);
   TEST_ASSERT_TRUE(requestFailureAction(HTTPS_IMAGE_DOWNLOAD_FAILED, false, 2) == RequestFailureAction::ResetCount);
@@ -61,6 +68,7 @@ void process() {
   RUN_TEST(test_success_and_non_errors_are_not_failures);
   RUN_TEST(test_image_host_failure_is_not_a_failure);
   RUN_TEST(test_api_errors_are_failures);
+  RUN_TEST(test_failed_draw_retries_without_drawing_another_screen);
   RUN_TEST(test_success_resets_the_count);
   RUN_TEST(test_manual_wake_failure_shows_now);
   RUN_TEST(test_timer_wake_failure_stays_quiet_up_to_the_limit);

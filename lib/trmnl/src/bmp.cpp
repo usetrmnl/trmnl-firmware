@@ -5,11 +5,14 @@
 /**
  * @brief Function to parse .bmp file header
  * @param data pointer to the buffer
- * @param reserved variable address to store parsed color schematic
+ * @param size number of bytes available in the buffer
+ * @param reversed variable address to store parsed color schematic
  * @return bmp_err_e error code
  */
-bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
+bmp_err_e parseBMPHeader(uint8_t *data, uint32_t size, bool &reversed) {
 
+  // This decoder consumes a 62-byte header and an uncompressed 800 x 480 bitmap.
+  if (!data || size < 48062) return BMP_BAD_SIZE;
   // Check if the file is a BMP image
   if (data[0] != 'B' || data[1] != 'M') {
     Log_fatal("It is not a BMP file");
@@ -23,10 +26,10 @@ bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
   uint32_t imageDataSize = *(uint32_t *)&data[34];
   uint32_t colorTableEntries = *(uint32_t *)&data[46];
 
-  if (colorTableEntries == 0) colorTableEntries = (1 << bitsPerPixel);
+  if (bitsPerPixel != 1 || compressionMethod != 0) return BMP_BAD_SIZE;
+  if (colorTableEntries == 0) colorTableEntries = 2;
 
-  if (width != 800 || height != 480 || bitsPerPixel != 1 || imageDataSize != 48000 || colorTableEntries != 2)
-    return BMP_BAD_SIZE;
+  if (width != 800 || height != 480 || imageDataSize != 48000 || colorTableEntries != 2) return BMP_BAD_SIZE;
   // Get the offset of the pixel data
   uint32_t dataOffset = *(uint32_t *)&data[10];
 
@@ -37,7 +40,7 @@ bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
            width, height, bitsPerPixel, compressionMethod, imageDataSize, colorTableEntries, dataOffset);
 
   // Check if there's a color table
-  if (dataOffset > 54) {
+  if (dataOffset == 62) {
     // Read color table entries
     uint32_t colorTableSize = colorTableEntries * 4; // Each color entry is 4 bytes
 

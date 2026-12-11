@@ -8,7 +8,7 @@ enum bmp_err_e {
   BMP_INVALID_OFFSET,
 };
 
-bmp_err_e parseBMPHeader(uint8_t *data, bool &reserved);
+bmp_err_e parseBMPHeader(uint8_t *data, uint32_t size, bool &reversed);
 
 // True if color table entry 0 is brighter than entry 1 (i.e. 0 bits are white)
 bool bmpIsPaletteReversed(const uint8_t *data);

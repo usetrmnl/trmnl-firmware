@@ -153,6 +153,67 @@ pio pkg install -e trmnl_4clr    # TRMNL BWRY
 If you skip this step, the build may fail with `Error: Missing Arduino framework directory 'None'`.
 
 
+### Content-addressed PNG files on LittleFS
+
+When the server returns a filename of exactly 64 hexadecimal digits followed by
+`.png`, builds using `PARALLEL_EPD` verify the SHA-256 of the encoded file before displaying or caching
+it. They repeat the check when reading a cached image, including the previous frame
+for a partial refresh. Ordinary filenames retain their existing behavior.
+
+The firmware stores the whole digest in a shorter base64url form to fit LittleFS.
+Previously shortened names cannot identify a digest, so a hash-named image is
+downloaded once under its new key. An unchanged, verified image already on the
+panel can still skip both download and cache read. The digest detects mismatched
+bytes. It does not authenticate the server supplying the filename.
+
+### Experimental partial refresh on direct-drive FastEPD panels
+
+This feature is off by default. To build it, add `-D TRMNL_PARTIAL_REFRESH` under
+`build_flags` in a direct-drive FastEPD environment in `platformio.ini`, such as
+`TRMNL_X` or `TRMNL_X_PAPERS3`. Rebuild without the flag to restore full updates.
+Serial displays and the IT8951 controller keep their existing refresh paths.
+The panel width must be divisible by 16 and the height must fit in 4096 rows.
+
+On timer wakes, an unrotated, panel-sized 1-bit grayscale PNG can reuse the last visible
+image. The firmware checks the cached PNG against the checksum saved after the last
+successful draw and decodes it into FastEPD's previous buffer. Identical pixels
+skip the panel drive. The default limit for differential updates is 10% of pixels.
+Set `TRMNL_PARTIAL_PERCENT` to an integer from 1 through 15 to adjust it.
+After seven partial updates, the next changed frame gets a slow full clear.
+
+Missing or invalid history, overlays, other orientations, compatibility mode,
+non-default temperature profiles, other image formats and larger changes fall
+back to a full update. A panel failure invalidates the baseline for the next wake.
+Keep serving an unchanged filename for unchanged content to avoid downloading it.
+
+The thresholds are conservative starting points. Test contrast and ghosting on
+your panel, especially after repeated changes in one area. The driver still scans
+rows and the firmware reads and decodes an extra file. Measure energy per wake
+before estimating battery savings.
+
+#### Verified partial refresh
+
+Add `-D TRMNL_VERIFIED_PARTIAL_REFRESH` alongside `-D TRMNL_PARTIAL_REFRESH`.
+The server still sends complete PNGs. Both images must have SHA-256 filenames
+and pass verification. This mode uses a separate change limit. Serial logs
+report pixels changed, pixels erased and prior partials without logging the image.
+
+- Identical pixels skip the panel drive, including a PNG with different encoding.
+- A partial refresh requires less than 1% of all pixels to change and less
+  than 0.5% of all pixels to go from black to white. Either limit triggers
+  a slow full clear. This keeps small clock and temperature edits eligible
+  while clearing old lettering and artwork on larger replacements.
+- After two consecutive partials the next changed frame gets a slow full
+  clear. Identical frames neither advance nor reset this count.
+- A reset, overlay, failed update, missing or corrupt previous image, or incompatible
+  panel profile forces a full redraw. A bad download never becomes the baseline.
+
+Compare a repeated frame, edits across many rows, a large inversion, and the third
+change against the source images. Also check recovery after a menu overlay and an
+interrupted update. If old text remains visible or a frame is wrong, return to
+a full-refresh build. The driver still scans rows, so time and energy
+savings require separate measurements.
+
 ### **Using VSCode plugin**
 
 1. Install VS Code: https://code.visualstudio.com
