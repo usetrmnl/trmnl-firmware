@@ -14,6 +14,7 @@
 #include <filesystem.h>
 #include <globals.h>
 #include <logging_parcers.h>
+#include <outage_policy.h>
 #include <png.h>
 #include <power.h>
 #include <refresh_interval.h>
@@ -34,6 +35,14 @@
 
 // --- Helpers / tables still owned by bl.cpp ---
 void showMessageWithLogo(MSG message_type);
+
+// Local requests only commit a new schedule after the frame succeeds.
+static void recordDisplayRate(uint64_t rate) {
+  if (outage::localDisplay)
+    refreshInterval.stageServerRate(rate);
+  else
+    refreshInterval.applyServerRate(rate);
+}
 
 static void writeSpecialFunction(SPECIAL_FUNCTION function) {
   if (preferences.isKey(PREFERENCES_SF_KEY)) {
@@ -144,7 +153,7 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
         }
       }
       Log.info("%s [%d]: refresh_rate: %d\r\n", __FILE__, __LINE__, rate);
-      refreshInterval.applyServerRate(rate);
+      recordDisplayRate(rate);
 
       if (reset_firmware) {
         Log.info("%s [%d]: Reset status is true\r\n", __FILE__, __LINE__);
@@ -232,7 +241,7 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
         if (action.equals("sleep")) {
           uint64_t rate = apiResponse.refresh_rate;
           Log.info("%s [%d]: refresh_rate: %d\r\n", __FILE__, __LINE__, rate);
-          refreshInterval.applyServerRate(rate);
+          recordDisplayRate(rate);
           status = false;
           result = HTTPS_SUCCESS;
           Log.info("%s [%d]: sleep success\r\n", __FILE__, __LINE__);
@@ -368,7 +377,7 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
             status = true;
             bUsedCachedImage = false;
           }
-          refreshInterval.applyServerRate(apiResponse.refresh_rate);
+          recordDisplayRate(apiResponse.refresh_rate);
         } else {
           Log.error("%s [%d]: rewind failed\r\n", __FILE__, __LINE__);
         }
@@ -446,7 +455,7 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
               status = true;
             }
           }
-          refreshInterval.applyServerRate(rate);
+          recordDisplayRate(rate);
         } else {
           Log.error("%s [%d]: Guest Mode failed\r\n", __FILE__, __LINE__);
         }

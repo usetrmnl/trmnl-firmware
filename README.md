@@ -113,6 +113,15 @@ Even when your TRMNL is disconnected (power switch in the off position), its bat
 1. Charge your device immediately when the low battery image is shown.
 2. If you've switched off your TRMNL for storage/moving, ensure the battery is not already low.
 
+### Scheduled retries with a local server
+
+When built with `TRMNL_LOCAL_SERVER`, the device tracks Wi-Fi, display API and
+image failures together. Retry sleeps start at 5 minutes, then 10, and cap at
+20 minutes. A stable per-device offset staggers retries after the first failure
+without exceeding the cap. The fifth failure can show a warning about 55 minutes
+into an outage. A successful refresh clears the count. A manual refresh can retry
+immediately. Retry delays never replace the saved healthy refresh interval.
+
 ## **Version Log**
 
 See [releases](https://github.com/usetrmnl/firmware/releases). For older versions go [here](https://github.com/usetrmnl/firmware/issues/95).

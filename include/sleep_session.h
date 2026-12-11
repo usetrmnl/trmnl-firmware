@@ -28,10 +28,10 @@ void goToSleepButtonOnly(void);
 void config_gpio_for_lp(void);
 
 /**
- * Wi-Fi connect failure: sleep on the Wi-Fi retry backoff; at MAX_QUIET_SLOW_RETRIES show
- * WIFI_FAILED and reset the count (still a timed sleep). Does not return.
+ * Sleep after a failed Wi-Fi join. A local display warns once after roughly an hour
+ * and keeps the outage streak until a healthy display request.
  */
-void wifiErrorDeepSleep(void);
+void wifiErrorDeepSleep(bool errorAlreadyShown = false);
 
 /** Restart the device if this wake has not reached deep sleep within 20 minutes. Not used on the X. */
 void awake_time_limit_start(void);

@@ -12,6 +12,31 @@ uint32_t RefreshInterval::applyServerRate(uint32_t rate) {
   return rate;
 }
 
+void RefreshInterval::stageServerRate(uint64_t rate) {
+  if (rate && rate <= UINT32_MAX) pendingRate = static_cast<uint32_t>(rate);
+}
+
+void RefreshInterval::finishLocalRequest(bool acceptRate) {
+  localRetry = 0;
+  if (acceptRate && pendingRate) applyServerRate(pendingRate);
+  pendingRate = 0;
+}
+
+static constexpr uint32_t LOCAL_RETRY_CAP_SECONDS = 20 * 60;
+
+uint32_t RefreshInterval::applyLocalRetry(uint8_t attempt) {
+  localRetry = attempt <= 1 ? 300 : attempt == 2 ? 600 : LOCAL_RETRY_CAP_SECONDS;
+  return localRetry;
+}
+
+uint32_t RefreshInterval::localSleepSeconds(uint64_t deviceId) {
+  if (!localRetry) return seconds();
+  // Keep the first retry at five minutes. Stagger later retries without exceeding the cap.
+  const uint32_t offset = deviceId % 31;
+  if (localRetry == LOCAL_RETRY_CAP_SECONDS) return localRetry - offset;
+  return localRetry == 300 ? localRetry : localRetry + offset;
+}
+
 uint32_t RefreshInterval::applyFastPoll() {
   uint32_t streak = persistence.readUint(STREAK_KEY, 0) + 1;
   persistence.writeUint(STREAK_KEY, streak);
@@ -57,6 +82,7 @@ uint32_t RefreshInterval::fastPollSeconds(uint32_t streak) {
 }
 
 bool RefreshInterval::writeIfChanged(uint32_t value) {
+  localRetry = 0;
   if (persistence.recordExists(SLEEP_KEY) && persistence.readUint(SLEEP_KEY, 0) == value) return false;
   persistence.writeUint(SLEEP_KEY, value);
 #ifndef PIO_UNIT_TESTING

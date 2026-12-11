@@ -5,6 +5,7 @@
 #include <display.h>
 #include <display_session.h>
 #include <globals.h>
+#include <outage_policy.h>
 #include <request_handling.h>
 #include <setup_session.h>
 #include <sleep_session.h>
@@ -24,8 +25,11 @@ void frameInit(void);
 static void showScreen(bool should_show_error_now) {
   https_request_err_e request_result = downloadAndShow(battery_voltage);
   Log.info("%s [%d]: request result - %s\r\n", __FILE__, __LINE__, https_request_err_str(request_result));
-  showImageTooBigIfNeeded(request_result);
+  if (outage::localDisplay)
+    refreshInterval.finishLocalRequest(request_result == HTTPS_SUCCESS || request_result == HTTPS_NO_ERR);
+  if (!outage::localDisplay) showImageTooBigIfNeeded(request_result);
   applyRetryPolicy(request_result, should_show_error_now); // may sleep
+  if (outage::localDisplay) showImageTooBigIfNeeded(request_result);
   submitStoredLogs();
   showFriendlyIdIfUnregistered(request_result);
   resetIfRequested(request_result);
