@@ -3,6 +3,7 @@
 #include <color_reduce.h>
 #include <epd_driver.h>
 #include <globals.h>
+#include <image_draw.h>
 #include <new>
 #include <png_render.h>
 #include <trmnl_log.h>
@@ -420,6 +421,11 @@ int png_draw(PNGDRAW *pDraw) {
   return 1;
 } /* png_draw() */
 #else // TRMNL_X version
+struct FastPngDraw {
+  bool previous;
+  int rows;
+};
+
 // The generic 2-bit gray update procedure is too dark on the X's 10.3" panel, so
 // we need to use the more complex 4-bit update method which has a custom pattern
 // specifically for that panel's characteristics. This loop maps 2-bit pixels to
@@ -448,6 +454,7 @@ int png_draw(PNGDRAW *pDraw) {
   int iPitch, iBpp;
   int iWidth = pDraw->iWidth;
   // A portrait image (as wide as the panel is high) is drawn turned; any other is cropped to the panel
+  auto &draw = *static_cast<FastPngDraw *>(pDraw->pUser);
   const bool rotated = iWidth == bbep.height() && iWidth != bbep.width();
 
   if (!rotated && iWidth > bbep.width()) iWidth = bbep.width();
@@ -462,7 +469,7 @@ int png_draw(PNGDRAW *pDraw) {
     iBpp = pDraw->iBpp;
     s = (uint8_t *)pDraw->pPixels;
   }
-  if (pDraw->pUser) { // drawing previous image into previous buffer
+  if (draw.previous) { // drawing previous image into previous buffer
     d = bbep.previousBuffer();
     switch (iBpp) { // if this matches the new image we can do a non-flickering update
     case 1:
@@ -533,6 +540,7 @@ int png_draw(PNGDRAW *pDraw) {
       }
     }
   }
+  draw.rows++;
   return 1;
 } /* png_draw() */
 #endif
@@ -619,7 +627,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
   PNG *png = new (std::nothrow) PNG(); // plain new throws when the heap has no 49 KB block, and aborts
   if (!png) {
     Log_error("No memory for the PNG decoder");
-    return -1;
+    return IMAGE_DECODE_NO_MEMORY;
   }
   rc = png->openRAM((uint8_t *)pPNG, iDataSize, png_draw);
   png->close();
@@ -639,7 +647,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         if (bbep.allocBuffer() != BBEP_SUCCESS) {
           Log_error("%s [%d]: bbep.AllocBuffer failed!\n\r", __FILE__, __LINE__);
           delete png;
-          return -1;
+          return IMAGE_DECODE_NO_MEMORY;
         } else {
           Log_info("%s [%d]: bbep.allocBuffer() returned: 0x%08x\n", __FILE__, __LINE__, (intptr_t)bbep.getBuffer());
         }
@@ -766,9 +774,23 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
       { // an image smaller than the panel leaves the rest white (0xff at 1 and 4 bpp)
         uint8_t *pBuffer = (bPrevious) ? bbep.previousBuffer() : bbep.currentBuffer();
         int iPitch = (png->getBpp() == 1) ? (bbep.width() + 7) / 8 : bbep.width() / 2;
+        if (!pBuffer) {
+          delete png;
+          return IMAGE_DECODE_NO_MEMORY;
+        }
         memset(pBuffer, 0xff, iPitch * bbep.height());
       }
-      png->decode((void *)bPrevious, 0);
+      FastPngDraw draw{bPrevious, 0};
+      const bool rotated = png->getWidth() == bbep.height() && bbep.width() != bbep.height();
+      const int maxRows = rotated ? bbep.width() : bbep.height();
+      const int height = png->getHeight();
+      const int result = png->decode(&draw, PNG_CHECK_CRC);
+      // Cropped images deliberately stop on the first row below the panel.
+      const bool cropped = height > maxRows && result == PNG_QUIT_EARLY && draw.rows == maxRows;
+      if (!cropped && (result != PNG_SUCCESS || draw.rows != height)) {
+        Log_error("Incomplete PNG decode: result %d, drew %d of %d rows", result, draw.rows, height);
+        rc = -1;
+      }
       png->close();
 #endif
     }

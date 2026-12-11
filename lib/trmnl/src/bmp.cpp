@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <bmp.h>
 #include <inttypes.h>
 #include <trmnl_log.h>
@@ -5,11 +6,14 @@
 /**
  * @brief Function to parse .bmp file header
  * @param data pointer to the buffer
- * @param reserved variable address to store parsed color schematic
+ * @param size number of bytes available in the buffer
+ * @param reversed variable address to store parsed color schematic
  * @return bmp_err_e error code
  */
-bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
+bmp_err_e parseBMPHeader(uint8_t *data, uint32_t size, bool &reversed) {
 
+  // This decoder consumes a 62-byte header and an uncompressed 800 x 480 bitmap.
+  if (!data || size < 48062) return BMP_BAD_SIZE;
   // Check if the file is a BMP image
   if (data[0] != 'B' || data[1] != 'M') {
     Log_fatal("It is not a BMP file");
@@ -23,10 +27,10 @@ bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
   uint32_t imageDataSize = *(uint32_t *)&data[34];
   uint32_t colorTableEntries = *(uint32_t *)&data[46];
 
-  if (colorTableEntries == 0) colorTableEntries = (1 << bitsPerPixel);
+  if (bitsPerPixel != 1 || compressionMethod != 0) return BMP_BAD_SIZE;
+  if (colorTableEntries == 0) colorTableEntries = 2;
 
-  if (width != 800 || height != 480 || bitsPerPixel != 1 || imageDataSize != 48000 || colorTableEntries != 2)
-    return BMP_BAD_SIZE;
+  if (width != 800 || height != 480 || imageDataSize != 48000 || colorTableEntries != 2) return BMP_BAD_SIZE;
   // Get the offset of the pixel data
   uint32_t dataOffset = *(uint32_t *)&data[10];
 
@@ -37,7 +41,7 @@ bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
            width, height, bitsPerPixel, compressionMethod, imageDataSize, colorTableEntries, dataOffset);
 
   // Check if there's a color table
-  if (dataOffset > 54) {
+  if (dataOffset == 62) {
     // Read color table entries
     uint32_t colorTableSize = colorTableEntries * 4; // Each color entry is 4 bytes
 
@@ -80,4 +84,20 @@ void bmpNormalizePolarity(const uint8_t *data, uint8_t *pixels, uint32_t pixelBy
   for (uint32_t i = 0; i < pixelBytes; i++) {
     pixels[i] = ~pixels[i];
   }
+}
+
+bool bmpSwapPixelLayout(uint8_t *data, uint32_t size) {
+  if (!data || size < 62 || data[0] != 'B' || data[1] != 'M') return false;
+  const uint32_t width = data[18] | (data[19] << 8);
+  const uint32_t height = data[22] | (data[23] << 8);
+  const uint32_t stride = width / 8;
+  if (!stride || !height || stride * height > size - 62) return false;
+
+  uint8_t *pixels = data + 62;
+  bmpNormalizePolarity(data, pixels, stride * height);
+  for (uint32_t y = 0; y < height / 2; ++y) {
+    uint8_t *row = pixels + y * stride;
+    std::swap_ranges(row, row + stride, pixels + (height - 1 - y) * stride);
+  }
+  return true;
 }

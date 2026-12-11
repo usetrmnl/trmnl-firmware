@@ -2,10 +2,17 @@
 #include <config.h>
 #include <filesystem.h>
 #include <inttypes.h>
+#ifdef PARALLEL_EPD
+#include <image_cache.h>
+#include <mbedtls/sha256.h>
+
+#include "displayed_image.h"
+#endif
 #include <trmnl_log.h>
 
 #if defined(PARALLEL_EPD)
 #include <LittleFS.h>
+#include <atomic_image.h>
 #define FS LittleFS
 #else
 #include <SPIFFS.h>
@@ -18,6 +25,15 @@
  * @return bool result
  */
 bool filesystem_init(void) {
+#ifdef BOARD_TRMNL_X
+  // An X also stores the modem recovery image here. Run uncached on a
+  // transient mount fault and retry at the next normal wake.
+  if (!FS.begin(false)) {
+    Log_error_serial("LittleFS unavailable, continuing without image cache");
+    return false;
+  }
+  return true;
+#else
   if (!FS.begin(true)) {
     Log_fatal("Failed to mount filesystem");
     ESP.restart();
@@ -26,6 +42,7 @@ bool filesystem_init(void) {
     Log_info("Filesystem mounted");
     return true;
   }
+#endif
 }
 
 /**
@@ -41,7 +58,9 @@ void filesystem_deinit(void) { FS.end(); }
  * @param out_buffer pointer to pointer of the output buffer
  * @return filesize in bytes or 0 if failed
  */
-size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer) {
+size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer, FileReadError *error) {
+  if (error) *error = FileReadError::Unavailable;
+  *out_buffer = nullptr;
   uint8_t *buffer;
   size_t size;
 
@@ -51,6 +70,7 @@ size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer) {
     if (file) {
       size = file.size();
       if (size == 0) {
+        if (error) *error = FileReadError::InvalidData;
         Log_error("File %s is empty", name);
         file.close();
         return 0;
@@ -61,13 +81,26 @@ size_t filesystem_read_and_allocate(const char *name, uint8_t **out_buffer) {
       buffer = (uint8_t *)malloc(size);
 #endif
       if (!buffer) {
+        if (error) *error = FileReadError::NoMemory;
         Log_error("Failed to allocate %d bytes", (int)size);
         file.close();
         return 0;
       }
-      file.readBytes((char *)buffer, size);
-      *out_buffer = buffer;
+      if (file.readBytes((char *)buffer, size) != size) {
+        free(buffer);
+        file.close();
+        return 0;
+      }
       file.close();
+#ifdef PARALLEL_EPD
+      // Also covers FastEPD's previous frame, which is restored without an API response.
+      if (!filesystem_verify_image(name, buffer, size)) {
+        if (error) *error = FileReadError::InvalidData;
+        free(buffer);
+        return 0;
+      }
+#endif
+      *out_buffer = buffer;
       return size;
     } else {
       Log_error("File %s open error", name);
@@ -90,8 +123,7 @@ bool filesystem_read_from_file(const char *name, uint8_t *out_buffer, size_t siz
     Log_info("file %s exists", name);
     File file = FS.open(name, FILE_READ);
     if (file) {
-      file.readBytes((char *)out_buffer, size);
-      return true;
+      return file.readBytes((char *)out_buffer, size) == size;
     } else {
       Log_error("File %s open error", name);
       return false;
@@ -112,7 +144,7 @@ void filesystem_purge_old_file(const char *name) {
   uint32_t timestamp;
   time_t now;
   File rootDir;
-  char *s, szTemp[32];
+  char szTemp[IMAGE_PATH_SIZE];
   bool bDel;
 
   time(&now); // get the current epoch time
@@ -126,13 +158,23 @@ void filesystem_purge_old_file(const char *name) {
       continue;
     }
 
-    s = (char *)file.name();
+    const char *s = file.name();
 
     timestamp = filesystem_extract_timestamp(s);
     bDel = false;
 
-    strcpy(szTemp, "/"); // needed on this file operation
-    strcat(szTemp, file.name());
+    if (strlen(s) + 2 > sizeof(szTemp)) continue;
+    snprintf(szTemp, sizeof(szTemp), "/%s", s);
+#ifdef PARALLEL_EPD
+    if (image_cache::protect(szTemp, DisplayedImage::get(), name)) continue;
+    // Bound the hash cache even without NTP. Only prune known cache files.
+    if (image_cache::isHashedPng(szTemp)) {
+      file.close();
+      FS.remove(szTemp);
+      continue;
+    }
+    if (!timestamp) continue;
+#endif
 
     Log_info("Comparing name %s with %s, timestamp %" PRIu32 ", current time %" PRIu32, name, file.name(), timestamp,
              (uint32_t)now);
@@ -161,6 +203,9 @@ void filesystem_purge_old_file(const char *name) {
  * @return size of written bytes
  */
 size_t filesystem_write_to_file(const char *name, uint8_t *in_buffer, size_t size) {
+#ifdef PARALLEL_EPD
+  return image_cache::replace(FS, name, in_buffer, size) ? size : 0;
+#else
   uint32_t FS_freeBytes = (FS.totalBytes() - FS.usedBytes());
   Log_info("FS free space - %" PRIu32 ", total -%zu", FS_freeBytes, FS.totalBytes());
   if (FS.exists(name)) {
@@ -203,6 +248,7 @@ size_t filesystem_write_to_file(const char *name, uint8_t *in_buffer, size_t siz
     Log_error("File open ERROR");
     return 0;
   }
+#endif
 }
 
 /**
@@ -291,23 +337,26 @@ uint32_t filesystem_extract_timestamp(const char *filename) {
   }
 }
 
-void writeImageToFile(const char *name, uint8_t *in_buffer, size_t size) {
+bool writeImageToFile(const char *name, uint8_t *in_buffer, size_t size, bool purge_old) {
   if (size > FS.totalBytes()) {
     Log_info("Not caching %s: %zu bytes, the filesystem holds %zu", name, size, FS.totalBytes());
-    return;
+    return false;
   }
+  if (purge_old) filesystem_purge_old_file(name);
   size_t res = filesystem_write_to_file(name, in_buffer, size);
   if (res != size) {
-    Log_error_submit("File writing ERROR. Result - %d", res);
-  } else {
-    Log_info("file %s writing success - %d bytes", name, res);
+    Log_error_submit("Image cache write failed: %s (%zu of %zu bytes)", name, res, size);
+    return false;
   }
+  Log_info("file %s writing success - %zu bytes", name, res);
+  return true;
 }
 
 void update_playlist_order(Preferences &preferences, const char *new_path, const char *prev_path) {
   String order = preferences.getString(PREFERENCES_PLAYLIST_ORDER_KEY, "");
   String newStr = String(new_path);
-  String prefix = newStr.substring(0, 14); // same-plugin identity (matches purge logic)
+  // Content addresses identify complete files. Only plugin names have versions sharing a prefix.
+  String prefix = image_hash::isPath(new_path) ? newStr : newStr.substring(0, 14);
   String prevStr = String(prev_path);
 
   if (order.isEmpty()) {
@@ -361,7 +410,18 @@ void update_playlist_order(Preferences &preferences, const char *new_path, const
   preferences.putString(PREFERENCES_PLAYLIST_ORDER_KEY, result2);
 }
 
-void filesystem_fix_filename(const char *src, char *dest) {
+#ifdef PARALLEL_EPD
+bool filesystem_verify_image(const char *path, const uint8_t *data, size_t size) {
+  if (image_hash::verify(path, data, size, mbedtls_sha256)) return true;
+  Log_error("PNG SHA-256 verification failed");
+  return false;
+}
+#endif
+
+void filesystem_fix_filename(const char *src, char (&dest)[IMAGE_PATH_SIZE]) {
+#ifdef PARALLEL_EPD
+  if (image_hash::makePath(src, dest)) return;
+#endif
   int iLen;
 
   // SPIFFS only allows 32 bytes for the name, so if it's too long, fix it
@@ -372,12 +432,12 @@ void filesystem_fix_filename(const char *src, char *dest) {
     strcpy(&dest[8],
            &src[iLen - 17]); // get the prefix name and unique id plus timestamp (e.g. mashup-066cc3-1771674964)
   } else {
-    strncpy(&dest[1], src, 31); // use it as-is
+    memcpy(&dest[1], src, iLen + 1); // include the terminator for 31-character names
   }
 } /* filesystem_fix_filename() */
 
 bool filesystem_fixed_file_exists(String &newName) {
-  char szTemp[36];
+  char szTemp[IMAGE_PATH_SIZE];
 
   filesystem_fix_filename(
     newName.c_str(),
@@ -392,34 +452,7 @@ bool filesystem_fixed_file_exists(String &newName) {
  * @return pointer to allocated buffer
  */
 uint8_t *display_read_file(const char *filename, int *file_size) {
-  File f = FS.open(filename, "r");
-  uint8_t *buffer;
-
-  if (!f) {
-    Serial.println("Failed to open file!");
-    *file_size = 0;
-    return nullptr;
-  }
-  *file_size = f.size();
-  if (*file_size == 0) {
-    Serial.println("File is empty!");
-    f.close();
-    return nullptr;
-  }
-  Serial.printf("File size to allocate: %d bytes\n", *file_size);
-#ifdef CONFIG_SPIRAM
-  Serial.println("Allocating file buffer in PSRAM");
-  buffer = (uint8_t *)ps_malloc(*file_size);
-#else
-  Serial.println("Allocating file buffer in regular RAM");
-  buffer = (uint8_t *)malloc(*file_size);
-#endif
-  if (!buffer) {
-    Serial.println("Memory allocation failed!");
-    *file_size = 0;
-    return nullptr;
-  }
-  f.read(buffer, *file_size);
-  f.close();
+  uint8_t *buffer = nullptr;
+  *file_size = filesystem_read_and_allocate(filename, &buffer);
   return buffer;
 } /* display_read_file() */
