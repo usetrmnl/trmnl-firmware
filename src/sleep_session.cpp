@@ -10,6 +10,7 @@
 #include <filesystem.h>
 #include <globals.h>
 #include <misc/clock.h>
+#include <pairing_runtime.h>
 #include <pins.h>
 #include <refresh_interval.h>
 #include <sleep_duration.h>
@@ -59,6 +60,7 @@ static uint64_t timerSleepUs([[maybe_unused]] bool keep_timer) {
  * @return none
  */
 static void enterSleep(bool keep_timer) {
+  pairingBeforeSleep();
   Log.info("%s [%d]: go to sleep\r\n", __FILE__, __LINE__);
   submitStoredLogs();
 
