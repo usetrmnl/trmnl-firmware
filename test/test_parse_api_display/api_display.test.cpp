@@ -83,6 +83,49 @@ void test_parseResponse_apiDisplay_power_good_timeout_defaults_to_zero(void) {
   TEST_ASSERT_EQUAL_UINT32(0, parseResponse_apiDisplay(input).power_good_timeout);
 }
 
+void test_local_policy_keeps_content_and_blocks_remote_maintenance(void) {
+  String input = R"({"filename":"screen","refresh_rate":60,"update_firmware":true,"reset_firmware":true,
+                     "firmware_url":"http://example.org/firmware","verbose_logging":"debug"})";
+  auto response = parseResponse_apiDisplay(input);
+  TEST_ASSERT_TRUE(response.update_firmware);
+  TEST_ASSERT_TRUE(restrictLocalDisplayResponse(response));
+  TEST_ASSERT_FALSE(response.update_firmware);
+  TEST_ASSERT_FALSE(response.reset_firmware);
+  TEST_ASSERT_TRUE(response.firmware_url.length() == 0);
+  TEST_ASSERT_TRUE(response.verbose_logging.length() == 0);
+  TEST_ASSERT_EQUAL_STRING("screen", response.filename.c_str());
+  TEST_ASSERT_EQUAL_UINT32(60, response.refresh_rate);
+  response.status = 500;
+  TEST_ASSERT_FALSE(restrictLocalDisplayResponse(response));
+}
+
+void test_local_signed_offer_policy(void) {
+  const String base = "http://panel.local";
+  const String hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const String path = "/api/trmnl/firmware/" + hash + ".bin";
+  String input =
+    R"({"update_firmware":true,"firmware_release":42,"firmware_signature":"30","verbose_logging":"debug"})";
+  auto response = parseResponse_apiDisplay(input);
+  response.firmware_url = base + path;
+  TEST_ASSERT_EQUAL_STRING("30", response.firmware_signature.c_str());
+  TEST_ASSERT_EQUAL_STRING(("TRMNL_X_local_verified:42:" + hash).c_str(), localOtaMessage(response, base, 41).c_str());
+  TEST_ASSERT_EQUAL_UINT(0, localOtaMessage(response, base, 42).length());
+  TEST_ASSERT_EQUAL_UINT(0, localOtaMessage(response, base, 43).length());
+  TEST_ASSERT_EQUAL_UINT(0, localOtaMessage(response, "http://other.local", 41).length());
+  auto valid = response;
+  TEST_ASSERT_TRUE(restrictLocalDisplayResponse(valid, true));
+  TEST_ASSERT_TRUE(valid.update_firmware);
+  TEST_ASSERT_EQUAL_UINT(0, valid.verbose_logging.length());
+  response.firmware_url = base + path + "?redirect";
+  TEST_ASSERT_EQUAL_UINT(0, localOtaMessage(response, base, 41).length());
+  response.firmware_url = base + path;
+  response.reset_firmware = true;
+  TEST_ASSERT_EQUAL_UINT(0, localOtaMessage(response, base, 41).length());
+  TEST_ASSERT_TRUE(restrictLocalDisplayResponse(response, true));
+  TEST_ASSERT_FALSE(response.update_firmware);
+  TEST_ASSERT_FALSE(response.reset_firmware);
+}
+
 void setUp(void) {
   // set stuff up here
 }
@@ -93,6 +136,8 @@ void tearDown(void) {
 
 void process() {
   UNITY_BEGIN();
+  RUN_TEST(test_local_signed_offer_policy);
+  RUN_TEST(test_local_policy_keeps_content_and_blocks_remote_maintenance);
   RUN_TEST(test_parseResponse_apiDisplay_success);
   RUN_TEST(test_parseResponse_apiDisplay_deserializationError);
   RUN_TEST(test_parseResponse_apiDisplay_treats_unknown_sf_as_none);

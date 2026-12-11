@@ -1,4 +1,8 @@
 #include <HTTPClient.h>
+#include <config.h>
+#ifdef TRMNL_OTA_RELEASE
+#include <mbedtls/sha256.h>
+#endif
 #include <Update.h>
 #include <WiFi.h>
 #include <http_client.h>
@@ -43,7 +47,69 @@ bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firm
   return true;
 }
 
+#ifdef TRMNL_OTA_RELEASE
+// Both transports write only the inactive application slot. The offer's signed
+// digest covers the entire HTTP body, including the ESP image trailer.
+static bool installSignedImage(const String &url) {
+  auto partition = esp_ota_get_next_update_partition(nullptr);
+  esp_ota_handle_t handle = 0;
+  if (!partition || esp_ota_begin(partition, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return false;
+  mbedtls_sha256_context hash;
+  mbedtls_sha256_init(&hash);
+  bool ok = mbedtls_sha256_starts(&hash, 0) == 0;
+  size_t written = 0;
+  auto append = [&](const uint8_t *data, size_t size) {
+    ok = ok && size <= partition->size - written && esp_ota_write(handle, data, size) == ESP_OK &&
+         mbedtls_sha256_update(&hash, data, size) == 0;
+    if (ok) written += size;
+    return ok;
+  };
+  bool complete = false;
+  if (g_modem && WifiCaptivePortal.getLastCredentials().is5GHz) {
+    auto result = g_modem->httpGet(url, append, 0, "", 120000UL);
+    complete = result.ok && result.statusCode == 200 && result.bytesReceived == written;
+  } else if (ensureWifiConnected()) {
+    withHttp(url, [&](HTTPClient *http, HttpError error) -> bool {
+      if (!http || error != HttpError::HTTPCLIENT_SUCCESS) return false;
+      http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+      if (http->GET() != HTTP_CODE_OK) return false;
+      int length = http->getSize();
+      if (length <= 0 || static_cast<size_t>(length) > partition->size) return false;
+      uint8_t buffer[1024];
+      auto &stream = http->getStream();
+      stream.setTimeout(15000);
+      const uint32_t start = millis();
+      while (written < static_cast<size_t>(length) && millis() - start < 120000UL) {
+        size_t left = length - written;
+        size_t n = stream.readBytes(buffer, left < sizeof(buffer) ? left : sizeof(buffer));
+        if (!n || !append(buffer, n)) return false;
+      }
+      complete = written == static_cast<size_t>(length);
+      return complete;
+    });
+  }
+  uint8_t digest[32];
+  ok = ok && complete && written && mbedtls_sha256_finish(&hash, digest) == 0;
+  mbedtls_sha256_free(&hash);
+  for (unsigned i = 0; ok && i < sizeof(digest); ++i) {
+    const char *hex = "0123456789abcdef";
+    const unsigned offset = url.length() - 68 + 2 * i;
+    ok = hex[digest[i] >> 4] == url[offset] && hex[digest[i] & 15] == url[offset + 1];
+  }
+  if (!ok) {
+    esp_ota_abort(handle);
+    return false;
+  }
+  return esp_ota_end(handle) == ESP_OK && esp_ota_set_boot_partition(partition) == ESP_OK;
+}
+#endif
+
 bool FirmwareUpdateService::performFirmwareUpdate() {
+#ifdef TRMNL_OTA_RELEASE
+  if (installSignedImage(_firmwareUrl)) return true;
+  _failureMessage = FW_UPDATE_FAILED;
+  return false;
+#else
 #ifdef BOARD_TRMNL_X
   if (g_modem && WifiCaptivePortal.getLastCredentials().is5GHz) {
     Log_info("%s [%d]: Starting modem OTA download...\r\n", __FILE__, __LINE__);
@@ -148,6 +214,7 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
     return false;
   });
   return ota_ok;
+#endif
 }
 
 FirmwareUpdateResult FirmwareUpdateService::performUpdate() {
