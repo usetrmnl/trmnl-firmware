@@ -12,7 +12,10 @@
 #include <trmnl_log.h>
 #include <wake_init.h>
 #include <wifi_session.h>
-void frameInit(void);
+
+#ifdef BOARD_TRMNL_FRAME
+#include "frame.h"
+#endif // BOARD_TRMNL_FRAME
 
 #ifdef BOARD_TRMNL_X
 #include <WifiCaptive.h>
