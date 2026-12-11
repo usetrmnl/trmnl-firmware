@@ -6,6 +6,7 @@
 #include <config.h>
 #include <globals.h>
 #include <messages.h>
+#include <outage_policy.h>
 #include <sleep_session.h>
 #include <status_screens.h>
 #include <trmnl_log.h>
@@ -117,7 +118,7 @@ void wifiSessionConnect(bool should_show_error_now) {
     if (connection_res) {
       String ip = String(WiFi.localIP());
       Log.info("%s [%d]:wifi_connection [DEBUG]: Connected: %s\r\n", __FILE__, __LINE__, ip.c_str());
-      preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
+      if (!outage::localDisplay) preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
     } else {
       if (should_show_error_now) {
         showMessageWithLogo(WIFI_FAILED);
@@ -125,7 +126,7 @@ void wifiSessionConnect(bool should_show_error_now) {
 
       Log_fatal_submit("Connection failed! WL Status: %d", WiFi.status());
 
-      wifiErrorDeepSleep();
+      wifiErrorDeepSleep(should_show_error_now);
     }
   } else {
     // WiFi credentials are not saved, or the user asked for the settings - start captive portal
@@ -153,10 +154,10 @@ void wifiSessionConnect(bool should_show_error_now) {
       Log_error("Failed to connect or hit timeout");
 
       // Go to deep sleep
-      wifiErrorDeepSleep();
+      wifiErrorDeepSleep(true);
     }
     Log.info("%s [%d]: WiFi connected\r\n", __FILE__, __LINE__);
-    preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
+    if (!outage::localDisplay) preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
   }
 
 #endif
