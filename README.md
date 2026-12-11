@@ -318,3 +318,58 @@ Two ways to format files:
 
 1. Run `./scripts/format.sh` to format the entire repository.
 2. VS Code users: install [the C/C++ extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools) which will automatically format-on-save using clang-format.
+
+## Locally managed builds
+
+Use a preset to add compile-time flags without editing a production environment.
+Each preset inherits the board, partition table and SDK settings of its production build.
+
+| PlatformIO environment | Flags added |
+| --- | --- |
+| `trmnl_local`, `trmnl_4clr_local`, `TRMNL_X_local` | `TRMNL_LOCAL_SERVER` |
+| `TRMNL_X_local_partial` | Local server plus `TRMNL_PARTIAL_REFRESH` and `TRMNL_PARTIAL_PERCENT=15` |
+| `TRMNL_X_local_verified` | Local server plus `TRMNL_PARTIAL_REFRESH` and `TRMNL_VERIFIED_PARTIAL_REFRESH` |
+
+For example, run `pio run -e TRMNL_X_local` for the full-refresh X build.
+For other boards, add `-D TRMNL_LOCAL_SERVER` to the existing `build_flags`.
+Flags only select features implemented in the revision being built. Confirm the
+expected behavior on one powered device before deploying a custom build.
+
+Select the server during provisioning. Configure a reachable time server on
+the LAN. A local build still needs a valid clock and certificate for HTTPS.
+
+Keep a recovery image available. Check a
+repeated image, small edits, a large change, a touch overlay, an AP outage,
+a slow server and recovery to the previous image. Confirm that each wake
+returns to sleep. Compare panel clearing and supply current with the full
+refresh build before testing on battery. Automatic rollback is disabled in
+the production X configuration. A merged image includes the filesystem, so
+treat it as a provisioning artifact and protect existing device data.
+
+### Signed OTA for the verified X profile
+
+Set both environment variables when building the application. Use the same P-256
+public key on every release and increase the positive 32-bit release number even
+when the upstream version is unchanged. Keep the signing key off the device.
+
+```sh
+TRMNL_OTA_PUBLIC_KEY=/path/to/public.pem TRMNL_OTA_RELEASE=1 pio run -e TRMNL_X_local_verified
+```
+
+The public key must be a PEM SubjectPublicKeyInfo file. The display reports
+`FW-OTA: TRMNL_X_local_verified:<release>:<sha256-of-public-pem>` on display
+requests. The PEM uses LF and exactly one final newline. Without the build
+variables, local builds ignore remote maintenance commands as before.
+
+For a normal successful display reply, send `update_firmware: true`, a numeric
+`firmware_release`, and a same-origin `firmware_url` ending in
+`/api/trmnl/firmware/<sha256>.bin`. Use the application `firmware.bin` only.
+Sign the ASCII text `TRMNL_X_local_verified:<release>:<sha256>` (no newline)
+with ECDSA P-256 and SHA-256. Send the DER signature as lowercase hex in
+`firmware_signature`. Both digests use lowercase hex.
+
+The device rejects unsigned, older and equal releases. It fully refreshes the
+update notice before writing the inactive slot and checks the received bytes
+against the signed digest before selecting that slot. Remote reset and verbose
+logging stay disabled. Firmware already on a device determines the security
+of its first installation. Use a trusted connection for that step.

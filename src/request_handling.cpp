@@ -11,6 +11,8 @@
 #include <touch_i2c_lock.h>
 #include <trmnl_log.h>
 
+#include "message_screens.h"
+
 void showImageTooBigIfNeeded(https_request_err_e request_result) {
   if (request_result == HTTPS_IMAGE_FILE_TOO_BIG) {
     iqs323_task_i2c_lock();
@@ -71,7 +73,11 @@ void updateFirmwareIfDue(void) {
   // OTA update checking
   if (firmwareUpdateService.isUpdateDue(apiDisplayResult.response.update_firmware,
                                         apiDisplayResult.response.firmware_url)) {
-    showMessageWithLogo(FW_UPDATE);
+    // Complete a slow full refresh before opening or erasing the inactive slot.
+    if (!display_show_msg(storedLogoOrDefault(0), FW_UPDATE)) {
+      Log_error("Could not display firmware update notice; deferring OTA");
+      return;
+    }
     FirmwareUpdateResult firmwareUpdateResult = firmwareUpdateService.performUpdate();
     if (firmwareUpdateResult.updated) {
       showMessageWithLogo(FW_UPDATE_SUCCESS);

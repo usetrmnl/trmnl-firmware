@@ -444,28 +444,29 @@ static void use_message_font(void) {
 }
 
 // Refreshes the panel with the finished status message
-static void present_status_message(void) {
+static bool present_status_message(void) {
 #ifdef BB_EPAPER
   if (!display_update_epaper(REFRESH_FULL, true, true, PLANE_0)) {
     Log_error("display_show_msg: e-paper update failed");
     bbep.freeBuffer();
-    return;
+    return false;
   }
   bbep.freeBuffer();
 #else
   Serial.println("FastEPD full update");
-  bbep.fullUpdate(CLEAR_SLOW, true);
+  if (bbep.fullUpdate(CLEAR_SLOW, true) != BBEP_SUCCESS) return false;
 #endif
   Log_info("display_show_msg end");
+  return true;
 }
 
 /**
  * @brief Function to show the image with message on the display
  * @param image_buffer pointer to the uint8_t image buffer
  * @param message_type type of message that will show on the screen
- * @return none
+ * @return true when the panel accepted the complete status screen
  */
-void display_show_msg(uint8_t *image_buffer, MSG message_type, const char *message_text) {
+bool display_show_msg(uint8_t *image_buffer, MSG message_type, const char *message_text) {
   Log_info("display_show_msg start");
   Log_info("maximum_compatibility = %d\n", apiDisplayResult.response.maximum_compatibility);
   begin_message_screen();
@@ -562,7 +563,7 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, const char *messa
   default:
     break;
   }
-  present_status_message();
+  return present_status_message();
 }
 
 void display_show_msg_qa(const float *voltage, const float *temperature, bool qa_result) {

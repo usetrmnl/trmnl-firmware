@@ -33,6 +33,8 @@ struct ApiDisplayResponse {
   bool update_firmware;
   bool maximum_compatibility;
   String firmware_url;
+  uint32_t firmware_release;
+  String firmware_signature;
   uint64_t refresh_rate;
   uint32_t temp_profile;
   bool missing_clock_fix; // TRMNL X: drive the right edge columns (FastEPD enableClockFix)
