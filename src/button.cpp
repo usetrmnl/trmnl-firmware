@@ -7,15 +7,33 @@
 #include <board_config.h>
 #include <config.h>
 #include <globals.h>
+#include <message_screens.h>
 #include <misc/buzzer.h>
 
 #include "trmnl_log.h"
 
-static unsigned long wait_for_button_release(unsigned long start_time) {
+// hold_dialog: from BUTTON_HOLD_PROGRESS_STEP into the press, fill a progress bar one step a second;
+// once it's full (BUTTON_HOLD_TIME), show what releasing or holding on will do
+static unsigned long wait_for_button_release(unsigned long start_time, bool hold_dialog) {
+  const int steps = BUTTON_HOLD_TIME / BUTTON_HOLD_PROGRESS_STEP;
+  int shown = 0; // progress bar steps drawn
   pinMode(pDevice->interrupt_pin, INPUT);
   while (digitalRead(pDevice->interrupt_pin) == LOW && millis() - start_time < BUTTON_SOFT_RESET_TIME) {
+    // A step's refresh runs on while the button is read: the next waits for it (and may skip ahead)
+    if (hold_dialog && !display_button_hold_progress_busy()) {
+      int due = min((int)((millis() - start_time) / BUTTON_HOLD_PROGRESS_STEP), steps);
+      if (shown == steps) { // the full bar has been seen
+        display_end_button_hold_progress();
+        display_show_button_hold_dialog(); // blocks for the refresh; the button is read again after it
+        hold_dialog = false;
+      } else if (due > shown) {
+        shown = due;
+        display_show_button_hold_progress(shown, steps);
+      }
+    }
     delay(10);
   }
+  display_end_button_hold_progress(); // waits for a step still refreshing; a no-op if none was drawn
   if (millis() - start_time >= BUTTON_SOFT_RESET_TIME) {
     buzzer().beepPattern(3, 100, 100);
   }
@@ -36,13 +54,13 @@ static ButtonPressResult classify_press_duration(unsigned long duration) {
   return NoAction;
 }
 
-static ButtonPressResult wait_for_second_press(unsigned long start_time) {
+static ButtonPressResult wait_for_second_press(unsigned long start_time, bool hold_dialog) {
   auto release_time = millis();
 
   while (millis() - release_time < BUTTON_DOUBLE_CLICK_WINDOW) {
     if (digitalRead(pDevice->interrupt_pin) == LOW) {
       auto second_press_start = millis();
-      auto second_duration = wait_for_button_release(second_press_start);
+      auto second_duration = wait_for_button_release(second_press_start, hold_dialog);
 
       ButtonPressResult long_press_result = classify_press_duration(second_duration);
       if (long_press_result != NoAction) {
@@ -58,14 +76,14 @@ static ButtonPressResult wait_for_second_press(unsigned long start_time) {
   return ShortPress;
 }
 
-static ButtonPressResult classify_button_presses() {
+static ButtonPressResult classify_button_presses(bool hold_dialog) {
   auto time_start = millis();
   Log_info("Button time=%lu: start", time_start);
   pinMode(pDevice->interrupt_pin, INPUT);
   if (digitalRead(pDevice->interrupt_pin) == HIGH) {
     if (time_start < 2000) {
       Log_info("Button: already released at start (GPIO wakeup), waiting for second press");
-      return wait_for_second_press(time_start);
+      return wait_for_second_press(time_start, hold_dialog);
     } else {
       Log_info("Button: waiting for button press");
       while (digitalRead(pDevice->interrupt_pin) == HIGH) {
@@ -75,7 +93,7 @@ static ButtonPressResult classify_button_presses() {
     }
   }
 
-  auto press_duration = wait_for_button_release(time_start);
+  auto press_duration = wait_for_button_release(time_start, hold_dialog);
 
   ButtonPressResult long_press_result = classify_press_duration(press_duration);
   if (long_press_result != NoAction) {
@@ -84,14 +102,14 @@ static ButtonPressResult classify_button_presses() {
 
   if (press_duration > 50) {
     Log_info("Button: first press detected, waiting for second press");
-    return wait_for_second_press(time_start);
+    return wait_for_second_press(time_start, hold_dialog);
   }
 
   return NoAction;
 }
 
-ButtonPressResult read_button_presses() {
-  auto result = classify_button_presses();
+ButtonPressResult read_button_presses(bool hold_dialog) {
+  auto result = classify_button_presses(hold_dialog);
   if (result == ShortPress || result == DoubleClick) {
     buzzer().beep(100);
   }
