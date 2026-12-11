@@ -505,12 +505,12 @@ void epdCheckBusyLow(void) {
 //================== Hardware Reset ====================================
 
 void epdHardwareReset(void) {
-  Log_info("EPD Hardware Reset...\n");
+  Log_info("EPD Hardware Reset...");
   epdResetPin(GPIO_LOW);
   delay(20);
   epdResetPin(GPIO_HIGH);
   delay(20);
-  Log_info("EPD Hardware Reset complete\n");
+//  Log_info("EPD Hardware Reset complete");
 }
 
 //================== SPI Communication ====================================
@@ -1382,9 +1382,9 @@ void epdInit(void) {
   if (epdImageDataBuffer == nullptr) {
     epdImageDataBuffer = (unsigned char *)ps_malloc(EPD_IMAGE_DATA_BUFFER);
     if (epdImageDataBuffer == nullptr) {
-      Log_error("[EPD] ERROR: Failed to allocate image buffer in PSRAM!\n");
+      Log_error("[EPD] ERROR: Failed to allocate image buffer in PSRAM!");
     } else {
-      Log_info("[EPD] Image buffer allocated in PSRAM (%u bytes)\n", EPD_IMAGE_DATA_BUFFER);
+      Log_info("[EPD] Image buffer allocated in PSRAM (%u bytes)", EPD_IMAGE_DATA_BUFFER);
     }
   }
 
@@ -1450,7 +1450,7 @@ unsigned char epdCheckDriverICStatus(void) {
   unsigned char csx, status = DONE;
   unsigned char dataBuf[3];
 
-  Log_info("Checking driver IC status...\n");
+  Log_info("Checking driver IC status...");
 
   for (csx = 0; csx < 8; csx++) {
     memset(dataBuf, 0, sizeof(dataBuf));
@@ -1459,16 +1459,18 @@ unsigned char epdCheckDriverICStatus(void) {
     epdRead(0xF2, dataBuf, sizeof(dataBuf));
     epdSetCs(csx, GPIO_HIGH);
 
-    Log_info("Driver IC [%d] = 0x%02X 0x%02X 0x%02X\n", csx, dataBuf[0], dataBuf[1], dataBuf[2]);
+//   Log_info("Driver IC [%d] = 0x%02X 0x%02X 0x%02X\n", csx, dataBuf[0], dataBuf[1], dataBuf[2]);
 
     if ((dataBuf[0] & 0x01) == 0x01) {
-      Log_info("Driver IC [%d] is ready.\n", csx);
+//      Log_info("Driver IC [%d] is ready.\n", csx);
     } else {
-      Log_error("Driver IC [%d] did not reply.\n", csx);
+      Log_error("Driver IC [%d] did not reply.", csx);
       status = ERROR;
     }
   }
-
+  if (status != ERROR) {
+    Log_info("All 8 driver ICs succeeded");
+  }
   return status;
 }
 
@@ -1504,26 +1506,28 @@ void epdDisplay(int iRefreshMode) {
   Log_info("epdDisplay, refresh mode = %d\n", iRefreshMode);
     //   expander2.write1(12, HIGH);// for debug only
     //   expander2.pinMode1(12, OUTPUT);// for debug only
-  Log_info("Turn on PMIC.\n");
+  Log_info("Turn on PMIC.");
   FrameLEDSet(LED_WHITE, 128); // White to indicate the EPD is active
   if (enablePmic() == DONE) {
     pgWasGood = 1; // reset before tracking PMIC_PG across the busy-wait loops below
 
-    Log_info("Write PON\n");
+    Log_info("Write PON");
     epdSetCsAll(GPIO_LOW);
     epdWriteCommand(EPD_CMD_PON);
     epdCheckBusyHigh();
     epdSetCsAll(GPIO_HIGH);
 
     if (iRefreshMode != REFRESH_FULL) {
-      Log_info("Send custom LUT for fast update\n");
+      Log_info("Send custom LUT for fast update");
       epdSetCsAll(GPIO_LOW);
       epdWrite(0x20, uc3SecLUT, sizeof(uc3SecLUT)); // custom LUT for 3-second update
       delay(100); // allow all chips to be ready
       epdSetCsAll(GPIO_HIGH);
+    } else {
+        Log_info("Using built-in (slow) LUT");
     }
 
-    Log_info("Write DRF\n");
+    Log_info("Write DRF");
     epdSetCsAll(GPIO_LOW);
     delay(30);
     epdWrite(EPD_CMD_DRF, DRF_V, sizeof(DRF_V));
@@ -1538,13 +1542,13 @@ void epdDisplay(int iRefreshMode) {
       Log_info("WARNING: PMIC_PG == LOW ==\n");
     }
   } else {
-    Log_error("PMIC enable failed - skipping display refresh.\n");
+    Log_error("PMIC enable failed - skipping display refresh.");
   }
 
-  Log_info("Turn off PMIC.\n");
+  Log_info("Turn off PMIC.");
   disablePmic();
 
-  Log_info("Display Done!!\n");
+  Log_info("Display Done!!");
   FrameLEDSet(LED_BLACK, 0); // Black to indicate the display update finished
 }
 
@@ -1568,16 +1572,16 @@ void epdDisplayColor(unsigned char colorSelect) {
 
     epdDisplay(REFRESH_FULL);
 
-    Log_info("Display color complete.\n");
+    Log_info("Display color complete.");
   } else {
-    Log_error("Display color does not work due to epdSetPower() NG.\n");
+    Log_error("Display color does not work due to epdSetPower() NG.");
   }
 }
 
 void epdDisplayColorBar(void) {
   unsigned long i;
 
-  Log_info("Displaying color bar pattern...\n");
+  Log_info("Displaying color bar pattern...");
 
   if (epdSetPower() == DONE) {
     epdSetCsAll(GPIO_LOW);
@@ -1669,7 +1673,7 @@ void epdWriteImage(void *pFrameBuffer) {
   for (csx = 0; csx < 8; csx++) { // 8 horizontal regions
     s = (uint8_t *)pFrameBuffer;
     s += pix_offs[csx]; // 200 bytes per 400 pixel region
-    Log_info("Writing EPD section %d, s=0x%08x, d=0x%08x\n", csx, (intptr_t)s, (intptr_t)u8LineBuf);
+  //  Log_info("Writing EPD section %d, s=0x%08x, d=0x%08x\n", csx, (intptr_t)s, (intptr_t)u8LineBuf);
     epdSetCs(csx, GPIO_LOW);
     SPI.beginTransaction(spiSettings); // DEBUG - convert to QSPI
     SPI.transfer(EPD_CMD_DTM);
@@ -1689,6 +1693,7 @@ void epdWriteImage(void *pFrameBuffer) {
     epdSetCs(csx, GPIO_HIGH);
   } // per horizontal section
   free(u8LineBuf);
+  Log_info("Finished writing image data to EPD");
 } /* epdWriteImage() */
 
 unsigned char epdSetPower(void) {
@@ -1699,7 +1704,7 @@ unsigned char epdSetPower(void) {
   epdRead(EPD_CMD_TSC, &readTscBuf[0], sizeof(readTscBuf));
   epdCheckBusyHigh();
   epdSetCs(0, GPIO_HIGH);
-  Log_info("TSC Data = 0x%02X, 0x%02X \r\n", readTscBuf[0], readTscBuf[1]);
+  Log_info("TSC Data = 0x%02X, 0x%02X", readTscBuf[0], readTscBuf[1]);
 
     // PON without the external power
   epdSetCs(0, GPIO_LOW);
@@ -1711,7 +1716,7 @@ unsigned char epdSetPower(void) {
   epdSetCs(0, GPIO_LOW);
   epdRead(0x9B, &readPwrBuf[0], 4);
   epdSetCs(0, GPIO_HIGH);
-  Log_info("PWR Data = 0x%02X, 0x%02X 0x%02X, 0x%02X \r\n", readPwrBuf[0], readPwrBuf[1], readPwrBuf[2], readPwrBuf[3]);
+  Log_info("PWR Data = 0x%02X, 0x%02X 0x%02X, 0x%02X", readPwrBuf[0], readPwrBuf[1], readPwrBuf[2], readPwrBuf[3]);
 
     // POF
   epdSetCs(0, GPIO_LOW);
@@ -1740,7 +1745,7 @@ unsigned char epdSetPower(void) {
     if (vcomStatus == DONE) {
       readPwrBuf[4] = readPwrBuf[4] - 128;
       epdSetPwrToPmic(readPwrBuf);
-      Log_info("PWM data and VCOM data are both in range! \r\n");
+      Log_info("PWM data and VCOM data are both in range!");
     }
   }
 

@@ -41,5 +41,5 @@ __COMM_EXTERN__ unsigned char i2cReceiveData(unsigned char i2cAddress, unsigned 
 __COMM_EXTERN__ void setGpioLevel(unsigned char pinNumber, unsigned char voltageLevel);
 __COMM_EXTERN__ unsigned char getGpioLevel(unsigned char pinNumber);
 
-__COMM_EXTERN__ void set_ESP32_GpioLevel(uint8_t pinState);
+__COMM_EXTERN__ void set_ESP32_GpioLevel(unsigned char pinState);
 __COMM_EXTERN__ void setGpioLevel_EXPANDER_2(unsigned char pinNumber, unsigned char voltageLevel);
