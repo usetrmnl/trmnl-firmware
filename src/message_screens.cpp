@@ -709,7 +709,7 @@ static void draw_mac_not_registered_setup_message(String message) {
 // Refreshes the panel with the finished setup message
 static void present_setup_message(void) {
 #ifdef BB_EPAPER
-  if (!display_update_epaper(REFRESH_FULL, true, true, PLANE_0)) {
+  if (!display_update_epaper(REFRESH_FAST, true, true, PLANE_0)) {
     Log_error("display_show_msg2: e-paper update failed");
     bbep.freeBuffer();
     return;
