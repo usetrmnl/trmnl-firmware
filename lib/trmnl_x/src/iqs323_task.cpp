@@ -44,6 +44,8 @@ static volatile iqs323_task_state_t current_state = IQS323_TASK_STATE_IDLE;
 static volatile uint32_t error_count = 0;
 static volatile bool gpio_wakeup_pending = false;
 static volatile bool wake_stub_data_valid = false;
+// A timer wake keeps the chip's calibration: a fresh one, made awake with WiFi on, set off touches at sleep
+static volatile bool timer_wakeup_pending = false;
 static volatile bool task_running = false;  // Track if task is actually running
 static volatile bool i2c_locked = false;    // When true, task skips I2C operations
 static volatile bool fast_poll_requested = false;  // When true, run loop uses a shorter wait timeout
@@ -205,6 +207,8 @@ bool iqs323_task_reinit(void)
     xEventGroupSetBits(iqs323_event_group, IQS323_EVT_REINIT_REQUEST);
     return true;
 }
+
+void iqs323_task_notify_timer_wakeup(void) { timer_wakeup_pending = true; }
 
 /**
  * @brief Notify of GPIO wakeup
@@ -442,8 +446,7 @@ static void iqs323_task_main(void *pvParameters)
     current_state = IQS323_TASK_STATE_INITIALIZING;
 
     // Check if this is a GPIO wakeup with valid wake stub data
-    bool use_wake_stub = gpio_wakeup_pending &&
-                         wake_stub_data_valid &&
+    bool use_wake_stub = ((gpio_wakeup_pending && wake_stub_data_valid) || timer_wakeup_pending) &&
                          task_config.use_wake_stub_data;
 
     // Perform initialization with retries
@@ -596,6 +599,7 @@ static bool iqs323_do_init(bool use_wake_stub)
     }
 
     bool success = false;
+    const bool keeping_timer_wake_calibration = use_wake_stub && timer_wakeup_pending;
 
     if (use_wake_stub) {
         // Use data from wake stub - faster path for GPIO wakeup
@@ -610,8 +614,12 @@ static bool iqs323_do_init(bool use_wake_stub)
             false  // to_init = false - skip full initialization
         );
 
-        // Load data from wake stub
-        iqs323.setIQSMemoryMap(wakeup_stub_iqs_status);
+        // No touch opened a window on a timer wake, so ask the chip itself
+        if (keeping_timer_wake_calibration) {
+            iqs323.updateInfoFlags(RESTART);
+        } else {
+            iqs323.setIQSMemoryMap(wakeup_stub_iqs_status);
+        }
 
         // Check if IQS323 reset during sleep
         if (iqs323.checkReset()) {
@@ -629,14 +637,15 @@ static bool iqs323_do_init(bool use_wake_stub)
                 iqs323.new_data_available = true;
                 iqs323_publish_snapshot();  // seed the snapshot from the wake-stub capture immediately
                 g_wake_stub_snapshot = g_touchbar_snapshot;
-                g_wake_stub_snapshot_valid = true;
+                g_wake_stub_snapshot_valid = !keeping_timer_wake_calibration;
                 success = true;
-                Log_info_serial("IQS323 Task: Wake stub data validated OK");
+                Log_info_serial("IQS323 Task: Wake stub data validated OK (timer wake %d)", keeping_timer_wake_calibration);
             }
         }
     }
 
     if (!success) {
+        if (keeping_timer_wake_calibration) Log_error("Touch bar: timer wake could not keep the calibration - full init");
         // Full initialization
         Log_info_serial("IQS323 Task: Starting full initialization");
 

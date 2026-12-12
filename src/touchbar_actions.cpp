@@ -368,6 +368,9 @@ void touchbar_start(esp_sleep_wakeup_cause_t wakeup_reason, bool gpio_wakeup) {
   if (gpio_wakeup) {
     Log_info("GPIO wakeup detected (%d) - using wake stub data", wakeup_reason);
     iqs323_task_notify_gpio_wakeup(true);
+  } else if (wakeup_reason == ESP_SLEEP_WAKEUP_TIMER && reset_reason == ESP_RST_DEEPSLEEP) {
+    Log_info("Timer wakeup - keeping the touch bar calibration");
+    iqs323_task_notify_timer_wakeup();
   } else {
     Log_info("Non-GPIO wakeup (%d)", wakeup_reason);
   }

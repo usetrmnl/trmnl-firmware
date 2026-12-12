@@ -123,6 +123,9 @@ bool iqs323_task_reinit(void);
  */
 void iqs323_task_notify_gpio_wakeup(bool wake_stub_data_valid);
 
+// Call before iqs323_task_init() on a timer wake from deep sleep: the task keeps the chip's state
+void iqs323_task_notify_timer_wakeup(void);
+
 /**
  * @brief Get error count since last successful init
  *
