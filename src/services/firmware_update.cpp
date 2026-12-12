@@ -79,7 +79,8 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
 
     if (!result.ok || !write_ok) {
       esp_ota_abort(ota_handle);
-      Log_fatal("%s [%d]: Modem OTA download failed\r\n", __FILE__, __LINE__);
+      Log_fatal("%s [%d]: Modem OTA download failed: status %d, %u bytes\r\n", __FILE__, __LINE__, result.statusCode,
+                result.bytesReceived);
       _failureMessage = FW_UPDATE_FAILED;
       return false;
     }
