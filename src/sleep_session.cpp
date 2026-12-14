@@ -16,6 +16,7 @@
 #include <sleep_session.h>
 #include <status_screens.h>
 #include <trmnl_log.h>
+#include <wake_step.h>
 
 #include "driver/gpio.h"
 #include "esp_system.h"
@@ -106,6 +107,7 @@ static void enterSleep(bool keep_timer) {
   Log.info("%s [%d]: total awake time - %d ms\r\n", __FILE__, __LINE__, iPrevWakeTime);
   Log.info("%s [%d]: time to sleep - %d\r\n", __FILE__, __LINE__, time_to_sleep);
   if (!keep_timer) preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
+  wakeStepRecord(preferencesPersistence, WakeStep::None);
   preferences.end();
 #ifdef BOARD_TRMNL_FRAME
   frameDeepSleep(time_to_sleep);
@@ -189,6 +191,7 @@ void goToSleepButtonOnly(void) {
   }
   WiFi.mode(WIFI_OFF);
   filesystem_deinit();
+  wakeStepRecord(preferencesPersistence, WakeStep::None);
   preferences.end();
 #if CONFIG_IDF_TARGET_ESP32
 #define BUTTON_PIN_BITMASK_BTN(GPIO) (1ULL << GPIO)
