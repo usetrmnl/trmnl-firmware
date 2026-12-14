@@ -118,6 +118,7 @@ static const menu_tutorial_t touchbar_ship_check = {
 
 #define TOUCHBAR_SHIP_CHECK_HOLD_MS 2000
 #define TOUCHBAR_STAY_AWAKE_MS      20000
+#define TOUCHBAR_STAY_AWAKE_MAX_MS  120000 // after the last tap: a bar stuck reading touched kept Xs awake for days
 
 static bool touchbar_locked(void) { return preferences.getBool(PREFERENCES_TOUCHBAR_LOCKED_KEY, false); }
 
@@ -254,14 +255,15 @@ static bool refresh_is_due(uint32_t screen_shown_ms, uint32_t refresh_s) {
   return refresh_s > 0 && (millis() - screen_shown_ms) / 1000 >= refresh_s;
 }
 
-// The next tap, or NONE once TOUCHBAR_STAY_AWAKE_MS pass without a touch or a refresh of refresh_s (0: none)
-// comes due. Touches from before the call don't count. For streaming mode.
-static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s) {
+// The next tap, or NONE once TOUCHBAR_STAY_AWAKE_MS pass without a touch, TOUCHBAR_STAY_AWAKE_MAX_MS pass
+// since tapped_ms, or a refresh of refresh_s (0: none) comes due. Touches from before the call don't count.
+// For streaming mode.
+static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s, uint32_t tapped_ms) {
   iqs323_task_take_touch_starts();
   touchbar_intent_t intent = touchbar_intent_t::NONE;
   uint32_t last_touch_ms = millis();
   while (intent == touchbar_intent_t::NONE && millis() - last_touch_ms < TOUCHBAR_STAY_AWAKE_MS &&
-         !refresh_is_due(screen_shown_ms, refresh_s)) {
+         millis() - tapped_ms < TOUCHBAR_STAY_AWAKE_MAX_MS && !refresh_is_due(screen_shown_ms, refresh_s)) {
     delay(20);
     touchbar_snapshot_t snap;
     iqs323_task_read_snapshot(&snap);
@@ -270,6 +272,8 @@ static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh
   }
   if (millis() - last_touch_ms >= TOUCHBAR_STAY_AWAKE_MS) {
     Log_info("No touches for %d s", TOUCHBAR_STAY_AWAKE_MS / 1000);
+  } else if (millis() - tapped_ms >= TOUCHBAR_STAY_AWAKE_MAX_MS) {
+    Log_info("No tap for %d s", TOUCHBAR_STAY_AWAKE_MAX_MS / 1000);
   }
   return intent;
 }
@@ -285,7 +289,7 @@ void process_iqs323_data(void) {
   while (!dispatch_touchbar_intent(resolved)) {
     Log_info("Menu closed - staying awake %d s for a touch bar tap", TOUCHBAR_STAY_AWAKE_MS / 1000);
     iqs323_task_set_streaming_mode(true);
-    resolved = {wait_for_tap(0, 0), false};
+    resolved = {wait_for_tap(0, 0, millis()), false};
     iqs323_task_set_streaming_mode(false);
     if (resolved.intent == touchbar_intent_t::NONE) goToSleep();
   }
@@ -299,12 +303,16 @@ void touchbar_stay_awake(void (*show_screen)(void)) {
   uint32_t screen_shown_ms = millis();
   // A short refresh (e.g. the server's "Catching you up" screen) comes due while still awake
   uint32_t refresh_s = refreshInterval.seconds();
+  uint32_t tapped_ms = millis();
   while (true) {
-    touchbar_intent_t intent = wait_for_tap(screen_shown_ms, refresh_s);
-    if (intent == touchbar_intent_t::NONE && !refresh_is_due(screen_shown_ms, refresh_s)) break;
+    touchbar_intent_t intent = wait_for_tap(screen_shown_ms, refresh_s, tapped_ms);
+    if (intent == touchbar_intent_t::NONE &&
+        (!refresh_is_due(screen_shown_ms, refresh_s) || millis() - tapped_ms >= TOUCHBAR_STAY_AWAKE_MAX_MS))
+      break;
     special_function = SF_NONE;
     special_function_chosen = false;
     if (intent != touchbar_intent_t::NONE) {
+      tapped_ms = millis();
       bool fetch_screen = dispatch_touchbar_intent({intent, false});
       iqs323_task_set_streaming_mode(true); // the menu turns it off when it closes
       if (!fetch_screen) continue;
