@@ -15,6 +15,7 @@
 #include <power.h>
 #include <preferences_persistence.h>
 #include <refresh_interval.h>
+#include <wake_step.h>
 
 #include "battery.h"
 #include "config.h"
@@ -117,6 +118,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   } else if (refreshMode == REFRESH_PARTIAL) {
     Log_info("Have valid previous image in EPD memory, doing partial refresh");
   }
+  wakeStepRecord(preferencesPersistence, WakeStep::PanelDraw); // the panel may still be busy until deep sleep
   bbep.refresh(refreshMode, wait);
     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
   bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
