@@ -33,5 +33,6 @@ void config_gpio_for_lp(void);
  */
 void wifiErrorDeepSleep(void);
 
-/** Restart the device if this wake has not reached deep sleep within 20 minutes. */
+/** Restart the device if this wake has not reached deep sleep within 20 minutes, and reset it from the
+ * RTC watchdog at 25 minutes if that restart could not run. */
 void awake_time_limit_start(void);

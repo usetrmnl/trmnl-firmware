@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <Wire.h>
 #include <app_logger.h>
+#include <awake_watchdog.h>
 #include <bl.h>
 #include <board_config.h>
 #include <config.h>
@@ -32,6 +33,7 @@
 void frameDeepSleep(uint32_t time_to_sleep);
 
 #define AWAKE_TIME_LIMIT_MS (20 * 60 * 1000) // longer than the 15 minute Wi-Fi portal
+#define AWAKE_WATCHDOG_MS   (25 * 60 * 1000) // after the awake time limit's panic had its turn
 
 #ifdef BOARD_TRMNL_X
 #define KEPT_TIMER_MIN_SLEEP_US (1 * SLEEP_uS_TO_S_FACTOR) // if due while preparing for sleep
@@ -109,6 +111,7 @@ static void enterSleep(bool keep_timer) {
   if (!keep_timer) preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
   wakeStepRecord(preferencesPersistence, WakeStep::None);
   preferences.end();
+  awake_watchdog_stop();
 #ifdef BOARD_TRMNL_FRAME
   frameDeepSleep(time_to_sleep);
 #endif
@@ -203,6 +206,7 @@ void goToSleepButtonOnly(void) {
   gpio_hold_en(GPIO_NUM_13);
   gpio_deep_sleep_hold_en();
 #endif
+  awake_watchdog_stop();
   esp_deep_sleep_start();
 }
 
@@ -302,4 +306,5 @@ void awake_time_limit_start(void) {
   } else {
     Log_error("Awake time limit timer not created");
   }
+  awake_watchdog_start(AWAKE_WATCHDOG_MS);
 }
