@@ -116,9 +116,9 @@ static const menu_tutorial_t touchbar_ship_check = {
     nullptr,
 };
 
-#define TOUCHBAR_SHIP_CHECK_HOLD_MS 2000
-#define TOUCHBAR_STAY_AWAKE_MS      20000
-#define TOUCHBAR_STAY_AWAKE_MAX_MS  120000 // after the last tap: a bar stuck reading touched kept Xs awake for days
+#define TOUCHBAR_SHIP_CHECK_HOLD_MS      2000
+#define TOUCHBAR_UNTOUCHED_TIMEOUT_MS    20000
+#define TOUCHBAR_LAST_TAPDOWN_TIMEOUT_MS 120000 // a bar stuck reading touched kept Xs awake for days
 
 static bool touchbar_locked(void) { return preferences.getBool(PREFERENCES_TOUCHBAR_LOCKED_KEY, false); }
 
@@ -243,7 +243,7 @@ static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved) {
 }
 
 // The intent of the first touch started since the last call, as a tap
-static touchbar_intent_t take_tap_intent(void) {
+static touchbar_intent_t take_tapdown_intent(void) {
   uint8_t starts = iqs323_task_take_touch_starts();
   if (starts & (1 << 0)) return touchbar_intent_t::BACK;
   if (starts & (1 << 2)) return touchbar_intent_t::NEXT;
@@ -261,33 +261,37 @@ static bool any_pad_touched(void) {
   return snap.ch0_touch || snap.ch1_touch || snap.ch2_touch;
 }
 
-static void discard_earlier_touch_starts(void) { iqs323_task_take_touch_starts(); }
+static void discard_earlier_tapdowns(void) { iqs323_task_take_touch_starts(); }
 
-static bool touch_timed_out(uint32_t last_touch_ms) { return millis() - last_touch_ms >= TOUCHBAR_STAY_AWAKE_MS; }
+static bool untouched_too_long(uint32_t untouched_since_ms) {
+  return millis() - untouched_since_ms >= TOUCHBAR_UNTOUCHED_TIMEOUT_MS;
+}
 
-static bool tap_timed_out(uint32_t last_tap_ms) { return millis() - last_tap_ms >= TOUCHBAR_STAY_AWAKE_MAX_MS; }
+static bool last_tapdown_too_long_ago(uint32_t last_tapdown_ms) {
+  return millis() - last_tapdown_ms >= TOUCHBAR_LAST_TAPDOWN_TIMEOUT_MS;
+}
 
-static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s, uint32_t last_tap_ms) {
-  discard_earlier_touch_starts();
-  uint32_t last_touch_ms = millis();
+static touchbar_intent_t wait_for_tapdown(uint32_t screen_shown_ms, uint32_t refresh_s, uint32_t last_tapdown_ms) {
+  discard_earlier_tapdowns();
+  uint32_t untouched_since_ms = millis();
 
   while (true) {
-    if (touch_timed_out(last_touch_ms)) {
-      Log_info("No touches for %d s", TOUCHBAR_STAY_AWAKE_MS / 1000);
+    if (untouched_too_long(untouched_since_ms)) {
+      Log_info("No touches for %d s", TOUCHBAR_UNTOUCHED_TIMEOUT_MS / 1000);
       return touchbar_intent_t::NONE;
     }
-    if (tap_timed_out(last_tap_ms)) {
-      Log_info("No tap for %d s", TOUCHBAR_STAY_AWAKE_MAX_MS / 1000);
+    if (last_tapdown_too_long_ago(last_tapdown_ms)) {
+      Log_info("No tap for %d s", TOUCHBAR_LAST_TAPDOWN_TIMEOUT_MS / 1000);
       return touchbar_intent_t::NONE;
     }
     if (refresh_is_due(screen_shown_ms, refresh_s)) return touchbar_intent_t::NONE;
 
     delay(20);
 
-    if (any_pad_touched()) last_touch_ms = millis();
+    if (any_pad_touched()) untouched_since_ms = millis();
 
-    const touchbar_intent_t tap = take_tap_intent();
-    if (tap != touchbar_intent_t::NONE) return tap;
+    const touchbar_intent_t tapdown = take_tapdown_intent();
+    if (tapdown != touchbar_intent_t::NONE) return tapdown;
   }
 }
 
@@ -300,9 +304,9 @@ void process_iqs323_data(void) {
   // The menu closed before the wake went online: a tap from here goes on with the wake like the
   // one that woke the device
   while (!dispatch_touchbar_intent(resolved)) {
-    Log_info("Menu closed - staying awake %d s for a touch bar tap", TOUCHBAR_STAY_AWAKE_MS / 1000);
+    Log_info("Menu closed - staying awake %d s for a touch bar tap", TOUCHBAR_UNTOUCHED_TIMEOUT_MS / 1000);
     iqs323_task_set_streaming_mode(true);
-    resolved = {wait_for_tap(0, 0, millis()), false};
+    resolved = {wait_for_tapdown(0, 0, millis()), false};
     iqs323_task_set_streaming_mode(false);
     if (resolved.intent == touchbar_intent_t::NONE) goToSleep();
   }
@@ -310,22 +314,23 @@ void process_iqs323_data(void) {
 
 void touchbar_stay_awake(void (*show_screen)(void)) {
   if (!stay_awake_for_touchbar) return;
-  Log_info("Staying awake %d s for more touch bar taps", TOUCHBAR_STAY_AWAKE_MS / 1000);
+  Log_info("Staying awake %d s for more touch bar taps", TOUCHBAR_UNTOUCHED_TIMEOUT_MS / 1000);
   staying_awake = true;
   iqs323_task_set_streaming_mode(true);
   uint32_t screen_shown_ms = millis();
   // A short refresh (e.g. the server's "Catching you up" screen) comes due while still awake
   uint32_t refresh_s = refreshInterval.seconds();
-  uint32_t last_tap_ms = millis();
+  uint32_t last_tapdown_ms = millis();
   while (true) {
-    touchbar_intent_t intent = wait_for_tap(screen_shown_ms, refresh_s, last_tap_ms);
-    const bool tapped = intent != touchbar_intent_t::NONE;
-    const bool should_refresh = refresh_is_due(screen_shown_ms, refresh_s) && !tap_timed_out(last_tap_ms);
-    if (!tapped && !should_refresh) break;
+    touchbar_intent_t intent = wait_for_tapdown(screen_shown_ms, refresh_s, last_tapdown_ms);
+    const bool got_tapdown = intent != touchbar_intent_t::NONE;
+    const bool should_refresh =
+      refresh_is_due(screen_shown_ms, refresh_s) && !last_tapdown_too_long_ago(last_tapdown_ms);
+    if (!got_tapdown && !should_refresh) break;
     special_function = SF_NONE;
     special_function_chosen = false;
-    if (tapped) {
-      last_tap_ms = millis();
+    if (got_tapdown) {
+      last_tapdown_ms = millis();
       bool fetch_screen = dispatch_touchbar_intent({intent, false});
       iqs323_task_set_streaming_mode(true); // the menu turns it off when it closes
       if (!fetch_screen) continue;
