@@ -522,7 +522,11 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
         // Seeed Sticky: fast refresh on this panel isn't working and full refresh = fast
     iRefreshMode = REFRESH_FULL;
   }
-  if (!display_update_epaper(iRefreshMode, bWait, bAlloc)) {
+  bool bWritePlane = bAlloc;
+#ifdef BOARD_TRMNL_FRAME
+  bWritePlane &= (iRefreshMode != REFRESH_FULL);
+#endif // BOARD_TRMNL_FRAME
+  if (!display_update_epaper(iRefreshMode, bWait, bWritePlane)) {
     Log_error("display_show_image: e-paper update failed");
     if (bAlloc) {
       bbep.freeBuffer();

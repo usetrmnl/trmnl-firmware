@@ -648,12 +648,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->openRAM((uint8_t *)pPNG, iDataSize, png_draw_6clr);
         png->decode(NULL, 0);
         png->close();
-        int bpp = png->getBpp(); // before the decoder is freed
         delete (png); // free the decoder instance
 #ifdef BOARD_TRMNL_FRAME
-        return (bpp == 1) ? REFRESH_FAST : REFRESH_FULL;
-#else
-        (void)bpp;
+        return REFRESH_FULL;
 #endif // BOARD_TRMNL_FRAME
         bbep.writePlane(); // send the pixels to the display panel
         bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
