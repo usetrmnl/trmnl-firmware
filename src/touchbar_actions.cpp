@@ -256,16 +256,18 @@ static bool refresh_is_due(uint32_t screen_shown_ms, uint32_t refresh_s) {
 
 // The next tap, or NONE once TOUCHBAR_STAY_AWAKE_MS pass without a touch or a refresh of refresh_s (0: none)
 // comes due. Touches from before the call don't count. For streaming mode.
-static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s) {
+static touchbar_intent_t wait_for_tap(uint32_t screen_shown_ms, uint32_t refresh_s, uint32_t &last_touch_ms) {
   iqs323_task_take_touch_starts();
   touchbar_intent_t intent = touchbar_intent_t::NONE;
-  uint32_t last_touch_ms = millis();
   while (intent == touchbar_intent_t::NONE && millis() - last_touch_ms < TOUCHBAR_STAY_AWAKE_MS &&
          !refresh_is_due(screen_shown_ms, refresh_s)) {
     delay(20);
     touchbar_snapshot_t snap;
     iqs323_task_read_snapshot(&snap);
-    if (snap.ch0_touch || snap.ch1_touch || snap.ch2_touch) last_touch_ms = millis(); // a hold counts too
+    // A stale held snapshot after an I2C fault cannot extend the session indefinitely.
+    if ((snap.ch0_touch || snap.ch1_touch || snap.ch2_touch) && millis() - snap.last_updated_ms < 1000) {
+      last_touch_ms = millis();
+    }
     intent = take_tap_intent();
   }
   if (millis() - last_touch_ms >= TOUCHBAR_STAY_AWAKE_MS) {
@@ -280,12 +282,20 @@ void process_iqs323_data(void) {
     return;
   }
   touchbar_resolution_t resolved = touchbar_resolve_intent();
+#ifdef TRMNL_LOCAL_SERVER
+  // A bare RDY interrupt with no tap should not cover an existing frame or reschedule the next poll.
+  if (resolved.intent == touchbar_intent_t::NONE && DisplayedImage::exists()) {
+    goToSleepKeepingTimer(); // returns if the scheduled refresh is already due
+    return;
+  }
+#endif
   // The menu closed before the wake went online: a tap from here goes on with the wake like the
   // one that woke the device
   while (!dispatch_touchbar_intent(resolved)) {
     Log_info("Menu closed - staying awake %d s for a touch bar tap", TOUCHBAR_STAY_AWAKE_MS / 1000);
     iqs323_task_set_streaming_mode(true);
-    resolved = {wait_for_tap(0, 0), false};
+    uint32_t last_touch_ms = millis();
+    resolved = {wait_for_tap(0, 0, last_touch_ms), false};
     iqs323_task_set_streaming_mode(false);
     if (resolved.intent == touchbar_intent_t::NONE) goToSleep();
   }
@@ -297,16 +307,21 @@ void touchbar_stay_awake(void (*show_screen)(void)) {
   staying_awake = true;
   iqs323_task_set_streaming_mode(true);
   uint32_t screen_shown_ms = millis();
+  uint32_t last_touch_ms = screen_shown_ms;
   // A short refresh (e.g. the server's "Catching you up" screen) comes due while still awake
   uint32_t refresh_s = refreshInterval.seconds();
   while (true) {
-    touchbar_intent_t intent = wait_for_tap(screen_shown_ms, refresh_s);
-    if (intent == touchbar_intent_t::NONE && !refresh_is_due(screen_shown_ms, refresh_s)) break;
+    touchbar_intent_t intent = wait_for_tap(screen_shown_ms, refresh_s, last_touch_ms);
+    // Automatic refreshes do not count as touches, even if the server always returns a short rate.
+    if (intent == touchbar_intent_t::NONE &&
+        (millis() - last_touch_ms >= TOUCHBAR_STAY_AWAKE_MS || !refresh_is_due(screen_shown_ms, refresh_s)))
+      break;
     special_function = SF_NONE;
     special_function_chosen = false;
     if (intent != touchbar_intent_t::NONE) {
       bool fetch_screen = dispatch_touchbar_intent({intent, false});
       iqs323_task_set_streaming_mode(true); // the menu turns it off when it closes
+      last_touch_ms = millis();
       if (!fetch_screen) continue;
     } else {
       Log_info("Refresh of %u s due while awake - fetching the screen", (unsigned)refresh_s);
@@ -372,18 +387,12 @@ void touchbar_start(esp_sleep_wakeup_cause_t wakeup_reason, bool gpio_wakeup) {
     Log_info("Non-GPIO wakeup (%d)", wakeup_reason);
   }
 
-  // Start IQS323 task manager
-  if (!iqs323_task_init(NULL)) {
-    Log_error("IQS323 Task: Failed to start - rebooting");
-    delay(1000);
-    ESP.restart();
-  }
-
-  // Wait for IQS323 initialization to complete
-  if (!iqs323_task_wait_ready(5000)) {
-    Log_error("IQS323 Task: Initialization timeout - rebooting");
-    delay(1000);
-    ESP.restart();
+  // One deadline covers every attempt, including hardware resets. On a slow or missing
+  // controller, stop the worker cooperatively and try again at the next timer wake.
+  if (!iqs323_task_init(nullptr) || !iqs323_task_wait_ready(5000)) {
+    stopTouchbarTask();
+    Log_warn("Touch bar unavailable - continuing with timer wake only");
+    return;
   }
 
   if (gpio_wakeup) {

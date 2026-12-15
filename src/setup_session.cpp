@@ -8,6 +8,7 @@
 #include <message_screens.h>
 #include <services/device_setup.h>
 #include <setup_session.h>
+#include <sleep_session.h>
 #include <status_screens.h>
 #include <trmnl_log.h>
 
@@ -53,10 +54,7 @@ void ensureDeviceSetUp(void) {
 
     if (setup.outcome == DeviceSetupOutcome::MacNotRegistered) showMacNotRegistered(setup);
 
-    if (setup.shouldGoToSleep) {
-      display_sleep();
-      goToSleep();
-    }
+    if (setup.shouldGoToSleep) finishDisplayAndSleep();
   }
 }
 

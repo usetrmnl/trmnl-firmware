@@ -139,11 +139,36 @@ void test_seconds_defaults(void) {
   TEST_ASSERT_EQUAL_UINT32(120, refreshInterval.seconds(0));
 }
 
+void test_invalid_server_interval_preserves_schedule(void) {
+  MemoryPersistence persistence;
+  RefreshInterval interval(persistence);
+  TEST_ASSERT_EQUAL_UINT32(SHORT_TERM_SLOW_RETRY_INTERVAL, interval.applyServerRate(0));
+  interval.applyServerRate(120);
+  uint32_t writes = persistence.writeCount;
+  TEST_ASSERT_EQUAL_UINT32(120, interval.applyServerRate(0));
+  TEST_ASSERT_EQUAL_UINT32(120, interval.applyServerRate((1ULL << 32) + 1));
+  TEST_ASSERT_EQUAL_UINT32(120, interval.applyServerRate(RefreshInterval::MAX_SERVER_SECONDS + 1));
+  TEST_ASSERT_EQUAL_UINT32(writes, persistence.writeCount);
+  TEST_ASSERT_EQUAL_UINT32(120, interval.seconds());
+}
+
+void test_invalid_saved_interval_uses_caller_default(void) {
+  MemoryPersistence persistence;
+  RefreshInterval interval(persistence);
+  persistence.writeUint(RefreshInterval::SLEEP_KEY, 0);
+  TEST_ASSERT_EQUAL_UINT32(SHORT_TERM_SLOW_RETRY_INTERVAL, interval.seconds());
+  persistence.writeUint(RefreshInterval::SLEEP_KEY, UINT32_MAX);
+  TEST_ASSERT_EQUAL_UINT32(0, interval.seconds(0));
+  TEST_ASSERT_EQUAL_UINT32(60, interval.applyServerRate(60));
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
 void process() {
   UNITY_BEGIN();
+  RUN_TEST(test_invalid_server_interval_preserves_schedule);
+  RUN_TEST(test_invalid_saved_interval_uses_caller_default);
   RUN_TEST(test_nvs_keys_are_stable);
   RUN_TEST(test_ladder_keeps_setup_window_at_five_seconds);
   RUN_TEST(test_ladder_backs_off_past_the_setup_window);

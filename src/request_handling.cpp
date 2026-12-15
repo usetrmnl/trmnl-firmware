@@ -7,6 +7,7 @@
 #include <globals.h>
 #include <http_result_handling.h>
 #include <request_handling.h>
+#include <sleep_session.h>
 #include <status_screens.h>
 #include <touch_i2c_lock.h>
 #include <trmnl_log.h>
@@ -42,9 +43,7 @@ void applyRetryPolicy(https_request_err_e request_result, bool should_show_error
 
     if (failure_action == RequestFailureAction::StayQuiet) {
       Log.info("%s [%d]: retry: %d - time to sleep: %d\r\n", __FILE__, __LINE__, retries, retry_sleep);
-      iqs323_task_i2c_lock();
-      display_sleep();
-      goToSleep();
+      finishDisplayAndSleep();
     }
     Log.info("%s [%d]: Max retries done. Time to sleep: %d\r\n", __FILE__, __LINE__, retry_sleep);
   }

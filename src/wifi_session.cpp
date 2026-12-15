@@ -91,6 +91,9 @@ static void wifiSessionPrepareModem(void) {
 
 void wifiSessionConnect(bool should_show_error_now) {
 #ifdef BOARD_TRMNL_X
+#ifdef TRMNL_LOCAL_SERVER
+  if (WifiCaptivePortal.isPortalNeeded()) cancelTimerWakeBudget();
+#endif
   wifiSessionPrepareModem();
 #endif
 
@@ -129,6 +132,9 @@ void wifiSessionConnect(bool should_show_error_now) {
     }
   } else {
     // WiFi credentials are not saved, or the user asked for the settings - start captive portal
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+    cancelTimerWakeBudget(); // the portal decision may have changed during modem setup
+#endif
     Log.info("%s [%d]: WiFi NOT saved or portal requested\r\n", __FILE__, __LINE__);
 
     Log_info("FW version %s", Messages::firmware_version().c_str());

@@ -26,7 +26,10 @@ public:
   // Each apply* method stores its interval and returns the seconds stored.
 
   // Server-provided rate from /api/display.
-  uint32_t applyServerRate(uint32_t rate);
+  // Check the wire value before narrowing. Bound long sleeps to one week so
+  // a malformed response cannot take a remote display offline indefinitely.
+  static constexpr uint32_t MAX_SERVER_SECONDS = 7U * 24 * 60 * 60;
+  uint32_t applyServerRate(uint64_t rate);
 
   // Fast refresh with 5-second sleeps for quick updates during initial device
   // setup, backing off in case the server never returns a good response.

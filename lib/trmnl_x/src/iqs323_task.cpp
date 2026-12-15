@@ -68,7 +68,7 @@ IQS323 iqs323;
 // Forward declarations
 static void iqs323_task_main(void *pvParameters);
 static bool iqs323_do_init(bool use_wake_stub);
-static void iqs323_do_prepare_sleep(void);
+static bool iqs323_do_prepare_sleep(void);
 static bool iqs323_hardware_reset(void);
 static void iqs323_publish_snapshot(void);
 
@@ -190,7 +190,7 @@ bool iqs323_task_prepare_sleep(uint32_t timeout_ms)
         wait_ticks
     );
 
-    return (bits & IQS323_EVT_SLEEP_DONE) != 0;
+    return (bits & IQS323_EVT_SLEEP_DONE) != 0 && current_state == IQS323_TASK_STATE_SLEEPING;
 }
 
 /**
@@ -230,10 +230,10 @@ uint32_t iqs323_task_get_error_count(void)
 /**
  * @brief Cleanup task - must be called before deep sleep
  */
-void iqs323_task_deinit(void)
+bool iqs323_task_deinit(void)
 {
     if (iqs323_task_handle == NULL) {
-        return;  // Already cleaned up
+        return true;  // Already cleaned up
     }
 
     // Signal shutdown and wait for task to acknowledge
@@ -247,7 +247,9 @@ void iqs323_task_deinit(void)
         }
     }
 
-    // Delete the task (it's either suspended or timed out)
+    // Never delete the worker while it may own a Wire lock.
+    if (task_running) return false;
+    detachInterrupt(task_config.ready_pin);
     if (iqs323_task_handle != NULL) {
         vTaskDelete(iqs323_task_handle);
         iqs323_task_handle = NULL;
@@ -269,6 +271,12 @@ void iqs323_task_deinit(void)
     i2c_locked = false;
     fast_poll_requested = false;
     Log_info_serial("IQS323 Task: Cleanup complete");
+    return true;
+}
+
+static bool shutdown_requested()
+{
+    return (xEventGroupGetBits(iqs323_event_group) & IQS323_EVT_SHUTDOWN) != 0;
 }
 
 /**
@@ -450,7 +458,7 @@ static void iqs323_task_main(void *pvParameters)
     uint8_t retry_count = 0;
     bool init_success = false;
 
-    while (retry_count < task_config.max_init_retries && !init_success) {
+    while (retry_count < task_config.max_init_retries && !init_success && !shutdown_requested()) {
         Log_info_serial("IQS323 Task: Init attempt %d/%d (use_wake_stub=%d)",
                         retry_count + 1, task_config.max_init_retries, use_wake_stub);
 
@@ -461,7 +469,7 @@ static void iqs323_task_main(void *pvParameters)
             error_count = error_count + 1;
             use_wake_stub = false;  // Don't try wake stub again after failure
 
-            if (retry_count < task_config.max_init_retries) {
+            if (retry_count < task_config.max_init_retries && !shutdown_requested()) {
                 Log_info_serial("IQS323 Task: Init failed, attempting hardware reset...");
                 if (iqs323_hardware_reset()) {
                     Log_info_serial("IQS323 Task: Hardware reset completed");
@@ -507,8 +515,7 @@ static void iqs323_task_main(void *pvParameters)
         if (events & IQS323_EVT_SLEEP_REQUEST) {
             Log_info_serial("IQS323 Task: Sleep preparation requested");
             current_state = IQS323_TASK_STATE_PREPARING_SLEEP;
-            iqs323_do_prepare_sleep();
-            current_state = IQS323_TASK_STATE_SLEEPING;
+            current_state = iqs323_do_prepare_sleep() ? IQS323_TASK_STATE_SLEEPING : IQS323_TASK_STATE_ERROR;
             xEventGroupSetBits(iqs323_event_group, IQS323_EVT_SLEEP_DONE);
             Log_info_serial("IQS323 Task: Sleep preparation complete");
             continue;
@@ -661,7 +668,7 @@ static bool iqs323_do_init(bool use_wake_stub)
         uint32_t start_time = millis();
         uint32_t timeout = task_config.init_timeout_ms;
 
-        while ((millis() - start_time) < timeout) {
+        while ((millis() - start_time) < timeout && !shutdown_requested()) {
             iqs323.run();
 
             if (iqs323.new_data_available) {
@@ -694,20 +701,20 @@ static bool iqs323_do_init(bool use_wake_stub)
 /**
  * @brief Prepare IQS323 for deep sleep
  */
-static void iqs323_do_prepare_sleep(void)
+static bool iqs323_do_prepare_sleep(void)
 {
     if (xSemaphoreTake(iqs323_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
         Log_info_serial("IQS323 Task: Failed to acquire mutex for sleep prep");
-        return;
+        return false;
     }
 
     Log_info_serial("IQS323 Task: Reading final values before sleep");
     iqs323.queueValueUpdates();
 
-    iqs323.check_i2c_lockup();
-
-    if (iqs323.checkReset()) {
-        Log_info_serial("IQS323 Task: Reset detected before sleep");
+    if (iqs323.check_i2c_lockup() || iqs323.checkReset()) {
+        Log_info_serial("IQS323 Task: Controller unhealthy before sleep");
+        xSemaphoreGive(iqs323_mutex);
+        return false;
     }
 
     // Activate event mode for low-power operation during sleep
@@ -718,6 +725,7 @@ static void iqs323_do_prepare_sleep(void)
     Log_info_serial("IQS323 Task: IQS323 ready for sleep");
 
     xSemaphoreGive(iqs323_mutex);
+    return true;
 }
 
 /**
@@ -732,6 +740,7 @@ static bool iqs323_hardware_reset(void)
     // Step 1: Wait for RDY to go HIGH (communication window closed)
     uint32_t timeout_start = millis();
     while (gpio_get_level(mclr_pin) == 0) {
+        if (shutdown_requested()) return false;
         if (millis() - timeout_start > 500) {
             Log_info_serial("IQS323 Task: Timeout waiting for RDY to go HIGH");
             break;

@@ -51,6 +51,9 @@ uint32_t bootEarly(void) {
   digitalWrite(46, 1); // Hold the battery power enabled for after the user releases the power button
 #endif
 #ifdef BOARD_TRMNL_X
+#ifdef TRMNL_LOCAL_SERVER
+  startTimerWakeBudget();
+#endif
   uint32_t init_time = esp_cpu_get_cycle_count() / esp_rom_get_cpu_ticks_per_us();
 #else
   awake_time_limit_start(); // not on the X, which waits on purpose: "ready to ship" and shipment sleep
@@ -101,8 +104,12 @@ void openPreferences(void) {
   if (res) {
     Log_info("preferences init success (%d free entries)", preferences.freeEntries());
   } else {
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+    sleepAfterStorageFailure();
+#else
     Log_fatal("preferences init failed");
     ESP.restart();
+#endif
   }
   Log_info("preferences end");
 }
