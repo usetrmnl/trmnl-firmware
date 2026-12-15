@@ -524,7 +524,6 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
   }
   bool bWritePlane = bAlloc;
 #ifdef BOARD_TRMNL_FRAME
-  // The Frame has no planes: writePlane selects its fast refresh, which can only show black and white
   bWritePlane &= (iRefreshMode != REFRESH_FULL);
 #endif // BOARD_TRMNL_FRAME
   if (!display_update_epaper(iRefreshMode, bWait, bWritePlane)) {

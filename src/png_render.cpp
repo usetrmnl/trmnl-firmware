@@ -650,7 +650,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
         png->close();
         delete (png); // free the decoder instance
 #ifdef BOARD_TRMNL_FRAME
-        return REFRESH_FULL; // 1-bit PNGs too: the fast refresh has washed-out blacks and ghosting
+        return REFRESH_FULL;
 #endif // BOARD_TRMNL_FRAME
         bbep.writePlane(); // send the pixels to the display panel
         bbep.freeBuffer(); // the panel has the pixels now and the refresh does not read the framebuffer
