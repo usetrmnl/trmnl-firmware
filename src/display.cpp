@@ -522,11 +522,10 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
         // Seeed Sticky: fast refresh on this panel isn't working and full refresh = fast
     iRefreshMode = REFRESH_FULL;
   }
+  bool bWritePlane = bAlloc;
 #ifdef BOARD_TRMNL_FRAME
   // The Frame has no planes: writePlane selects its fast refresh, which can only show black and white
-  bool bWritePlane = bAlloc && iRefreshMode != REFRESH_FULL;
-#else
-  bool bWritePlane = bAlloc;
+  bWritePlane &= (iRefreshMode != REFRESH_FULL);
 #endif // BOARD_TRMNL_FRAME
   if (!display_update_epaper(iRefreshMode, bWait, bWritePlane)) {
     Log_error("display_show_image: e-paper update failed");
