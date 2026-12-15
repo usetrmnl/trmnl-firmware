@@ -64,6 +64,29 @@ const uint8_t u8_graytable[] = {
 /* 15 */  0, 0, 0, 0, 0, 0, 0, 0, 2
 };
 // clang-format on
+
+// The rows above push darker more than lighter (black +3, white -1), which leaves a ghost of static screens.
+// Each row: the 8 + 8 clear, with the extra pushes taken out of it so the row nets zero, then the gray row above.
+// clang-format off
+static const uint8_t u8_balanced_graytable[] = {
+/* 0 */  0, 0, 0, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 0, 0, 0, 0, 1, 1, 1,
+/* 1 */  0, 0, 0, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 1, 1, 1, 2, 2, 1, 1,
+/* 2 */  0, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 0, 0, 1, 2, 2, 1, 1,
+/* 3 */  0, 0, 0, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   1, 1, 2, 2, 1, 1, 1, 1, 2,
+/* 4 */  0, 0, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 0, 1, 2, 1, 1, 1, 2,
+/* 5 */  1, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 0,   1, 2, 2, 2, 2, 1, 1, 1, 2,
+/* 6 */  0, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 1, 1, 2, 2, 1, 1, 2,
+/* 7 */  0, 0, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 1, 1, 2, 1, 1, 2, 1, 2,
+/* 8 */  0, 0, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 1, 1, 1, 2, 1, 2, 1, 2,
+/* 9 */  0, 0, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 1, 1, 1, 1, 2, 2, 1, 2,
+/* 10 */ 0, 0, 0, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   1, 1, 1, 2, 1, 1, 1, 2, 2,
+/* 11 */ 0, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 1, 2, 1, 1, 1, 2, 2,
+/* 12 */ 1, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 2,   0, 0, 0, 1, 2, 1, 1, 2, 2,
+/* 13 */ 1, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 0,   0, 0, 0, 0, 1, 2, 1, 2, 2,
+/* 14 */ 1, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 0, 0,   0, 1, 1, 1, 2, 2, 2, 2, 2,
+/* 15 */ 1, 1, 1, 1, 1, 1, 1, 1,   2, 2, 2, 2, 2, 2, 2, 0,   0, 0, 0, 0, 0, 0, 0, 0, 2
+};
+// clang-format on
 #endif
 
 #include <api-client/display.h>
@@ -551,7 +574,8 @@ static const uint32_t SLOW_POWER_ON_MS = 200;
 
 static void refresh_fastepd(bool bSkipClear) {
   {
-    int rc = bbep.setCustomMatrix(u8_graytable, sizeof(u8_graytable));
+    int rc = bSkipClear ? bbep.setCustomMatrix(u8_graytable, sizeof(u8_graytable))
+                        : bbep.setCustomMatrix(u8_balanced_graytable, sizeof(u8_balanced_graytable));
     Log_info("%s [%d]: setCustomMatrix returned %d\r\n", __FILE__, __LINE__, rc);
 
  //   if (bbep.getPreviousMode() != BB_MODE_NONE && (bbep.getMode() == BB_MODE_1BPP || bbep.getMode() ==
@@ -563,9 +587,8 @@ static void refresh_fastepd(bool bSkipClear) {
     // bWait=false means loading screen: skip clearing passes so it appears
     // faster. Ghosting from the previous image is acceptable since the
     // real content refresh (bWait=true) immediately follows.
-    int iClearMode = bSkipClear                                        ? CLEAR_NONE
-                     : ((iUpdateCount & 7) == 0 || (iTempProfile > 0)) ? CLEAR_SLOW
-                                                                       : CLEAR_FAST;
+    // The balanced table carries its own clear, so CLEAR_FAST here adds the second clear of a slow update
+    int iClearMode = !bSkipClear && ((iUpdateCount & 7) == 0 || (iTempProfile > 0)) ? CLEAR_FAST : CLEAR_NONE;
     Log_info("fullUpdate clear mode = %d\n", iClearMode);
     uint32_t power_on_start_ms = millis();
     rc = bbep.einkPower(1);
