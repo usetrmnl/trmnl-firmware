@@ -77,9 +77,6 @@ void goToSleep(void) {
   Log.info("%s [%d]: time to sleep - %d\r\n", __FILE__, __LINE__, time_to_sleep);
   preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
   preferences.end();
-#ifdef BOARD_TRMNL_GEN2
-//  time_to_sleep = wait_batt_charging(time_to_sleep); // Wait to turn off the charging LED (if currently charging)
-#endif
   esp_sleep_enable_timer_wakeup((uint64_t)time_to_sleep * SLEEP_uS_TO_S_FACTOR);
   // Configure GPIO pin for wakeup
 #if CONFIG_IDF_TARGET_ESP32
@@ -87,8 +84,15 @@ void goToSleep(void) {
   esp_sleep_enable_ext1_wakeup(BUTTON_PIN_BITMASK(pDevice->interrupt_pin), ESP_EXT1_WAKEUP_ALL_LOW);
 #elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5)
   pinMode(pDevice->interrupt_pin, INPUT); // needed to not immediately wake up
+#ifdef BOARD_TRMNL_GEN2
+  pinMode(BATT_STATUS, INPUT);
+  esp_sleep_enable_ext1_wakeup_io((1 << BATT_STATUS) | (1 << pDevice->interrupt_pin), ESP_EXT1_WAKEUP_ANY_LOW);
+//  esp_deep_sleep_enable_gpio_wakeup(1 << BATT_STATUS, ESP_GPIO_WAKEUP_GPIO_LOW);
+//  esp_deep_sleep_enable_gpio_wakeup(1 << pDevice->interrupt_pin, ESP_GPIO_WAKEUP_GPIO_LOW);
+#else
   esp_deep_sleep_enable_gpio_wakeup(1 << pDevice->interrupt_pin, ESP_GPIO_WAKEUP_GPIO_LOW);
-#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+#endif // !gen2
+  #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 #ifdef BOARD_TRMNL_X
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_INTERRUPT, 0);
 #else
@@ -138,7 +142,7 @@ void goToSleepButtonOnly(void) {
   esp_sleep_enable_ext1_wakeup(BUTTON_PIN_BITMASK_BTN(pDevice->interrupt_pin), ESP_EXT1_WAKEUP_ALL_LOW);
 #elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5)
 #ifdef BOARD_TRMNL_GEN2
-  esp_deep_sleep_enable_gpio_wakeup((1 << pDevice->interrupt_pin) | (1 << 7), ESP_GPIO_WAKEUP_GPIO_LOW);
+  esp_deep_sleep_enable_gpio_wakeup((1 << pDevice->interrupt_pin) | (1 << BATT_STATUS), ESP_GPIO_WAKEUP_GPIO_LOW);
 #else
   esp_deep_sleep_enable_gpio_wakeup(1 << pDevice->interrupt_pin, ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif // !GEN2

@@ -211,7 +211,8 @@ enum {
 
 #ifdef BOARD_TRMNL_GEN2
 // This input pin goes low when USB power is charging the battery
-#define BATT_STATUS 24
+#define BATT_STATUS 7
+#define BQ27427_INT 24
 #define GEN2_LED 8
 #endif // GEN2
 
