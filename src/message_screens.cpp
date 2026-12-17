@@ -740,109 +740,126 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 }
 
 #if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-// The hold progress bar: a pill at the bottom center, in a white margin so it shows on any image
-#define HOLD_BAR_W             240
-#define HOLD_BAR_H             28
-#define HOLD_BAR_BORDER        3
-#define HOLD_BAR_MARGIN        8  // white round the pill, inside the window written
-#define HOLD_BAR_MARGIN_BOTTOM 40 // from the bottom of the screen to the pill's bottom edge
-static bool hold_bar_drawn = false;
-static bool hold_bar_unsupported = false; // not a UC81xx panel: no window refresh
-#endif
+// Two concentric borders: 1 px, a 2 px gap, 2 px
+#define HOLD_BOX_OUTER    1
+#define HOLD_BOX_GAP      2
+#define HOLD_BOX_INNER    2
+#define HOLD_BOX_BORDER   (HOLD_BOX_OUTER + HOLD_BOX_GAP + HOLD_BOX_INNER)
+#define HOLD_BOX_MARGIN   8  // white round the box, so it shows on any image
+#define HOLD_BOX_PADDING  32 // from the border to what's inside
+#define HOLD_BAR_W        240
+#define HOLD_BAR_H        28
+#define HOLD_BAR_BORDER   3
+#define HOLD_BAR_GAP      24 // from the text to the bar
+#define HOLD_TEXT_LEADING 10 // between the two lines of text
 
-// The OG's UC8179 keeps its last image through deep sleep, so only the bar's window is written and
-// refreshed (a partial refresh, against the image the panel still holds): the rest of the screen
-// stays. writeRegion() puts the controller in partial-window mode (PTIN), which the refresh keeps to
-// the window; display_end_button_hold_progress() takes it out (PTOU) so the next full-screen write
-// covers the whole panel. The refresh doesn't wait, so the button is read while it runs.
-void display_show_button_hold_progress(int step, int steps) {
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-  if (hold_bar_unsupported) return;
-  if (!hold_bar_drawn) {
-    display_init();
-    if (bbep.getChip() != BBEP_CHIP_UC81xx) {
-      Log_info("Button hold progress: not a UC81xx panel, skipped");
-      hold_bar_unsupported = true;
-      return;
-    }
-    display_prepare_message();
-    bbep.fillScreen(BBEP_WHITE);
-    hold_bar_drawn = true;
+static bool hold_box_active = false;
+static bool hold_box_unsupported = false; // not a UC81xx panel: no window refresh
+
+static bool begin_hold_box(void) {
+  if (hold_box_active) return true;
+  if (hold_box_unsupported) return false;
+  display_init();
+  if (bbep.getChip() != BBEP_CHIP_UC81xx) {
+    Log_info("Button hold box: not a UC81xx panel, skipped");
+    hold_box_unsupported = true;
+    return false;
   }
+  display_prepare_message();
+  hold_box_active = true;
+  return true;
+}
 
-  // writeRegion() works in whole bytes: keep the window's x and w multiples of 8
-  const int win_w = (HOLD_BAR_W + 2 * HOLD_BAR_MARGIN + 7) & ~7;
-  const int win_h = HOLD_BAR_H + 2 * HOLD_BAR_MARGIN;
-  const int win_x = ((bbep.width() - win_w) / 2) & ~7;
-  const int win_y = bbep.height() - HOLD_BAR_MARGIN_BOTTOM - HOLD_BAR_H - HOLD_BAR_MARGIN;
-  const int x = win_x + (win_w - HOLD_BAR_W) / 2;
-  const int y = win_y + HOLD_BAR_MARGIN;
-
-  bbep.fillRect(win_x, win_y, win_w, win_h, BBEP_WHITE);
+// A pill, step/steps of its inside filled from the left
+static void draw_hold_bar(int x, int y, int step, int steps) {
   display_fill_pill(x, y, HOLD_BAR_W, HOLD_BAR_H, BBEP_BLACK);
   const int ix = x + HOLD_BAR_BORDER, iy = y + HOLD_BAR_BORDER;
   const int iw = HOLD_BAR_W - 2 * HOLD_BAR_BORDER, ih = HOLD_BAR_H - 2 * HOLD_BAR_BORDER;
   display_fill_pill(ix, iy, iw, ih, BBEP_WHITE);
-  // The filled part: the inside of the pill, from its left end to step/steps of its width
   const int filled = ix + iw * step / steps;
   for (int row = 0; row < ih; row++) {
     const int inset = display_pill_inset(ih, row);
     const int left = ix + inset, right = min(filled, ix + iw - inset);
     if (right > left) bbep.fillRect(left, iy + row, right - left, 1, BBEP_BLACK);
   }
+}
+#endif
+
+// The OG's UC8179 keeps its last image through deep sleep, so only the box's window is written and
+// refreshed (a partial refresh, against the image the panel still holds): the rest of the screen
+// stays. writeRegion() puts the controller in partial-window mode (PTIN), which the refresh keeps to
+// the window; display_end_button_hold() takes it out (PTOU) so the next full-screen write covers the
+// whole panel. The refresh doesn't wait, so the button is read while it runs.
+void display_show_button_hold(int step, int steps) {
+#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
+  const char holding[] = "Keep holding..."; // the font has no ellipsis
+  const char line1[] = "Release now to open settings.";
+  const char line2[] = "Keep holding to soft reset.";
+
+  if (!begin_hold_box()) return;
+  use_message_font();
+
+  // getStringBox() measures from the cursor (the baseline): rect.y - cursor y is the top's offset
+  BB_RECT r0, r1, r2;
+  bbep.setCursor(0, 0);
+  bbep.getStringBox(holding, &r0);
+  bbep.getStringBox(line1, &r1);
+  bbep.getStringBox(line2, &r2);
+  const int line_h = max(r1.h, r2.h);
+  const int ascent = -min(r1.y, r2.y);
+  const int line_step = line_h + HOLD_TEXT_LEADING;
+
+  // The box has room for two lines of text above the bar, so it stays the same size throughout
+  const int text_h = line_step + line_h;
+  const int inset = HOLD_BOX_BORDER + HOLD_BOX_PADDING;
+  const int w = max(HOLD_BAR_W, max(r1.w, r2.w)) + 2 * inset;
+  const int h = text_h + HOLD_BAR_GAP + HOLD_BAR_H + 2 * inset;
+  const int y = (bbep.height() - h) / 2;
+
+  // writeRegion() works in whole bytes: keep the window's x and w multiples of 8
+  const int win_w = (w + 2 * HOLD_BOX_MARGIN + 7) & ~7;
+  const int win_h = h + 2 * HOLD_BOX_MARGIN;
+  const int win_x = ((bbep.width() - win_w) / 2) & ~7;
+  const int win_y = y - HOLD_BOX_MARGIN;
+  const int x = win_x + (win_w - w) / 2;
+
+  bbep.fillRect(win_x, win_y, win_w, win_h, BBEP_WHITE);
+  const int edges[] = {0, HOLD_BOX_OUTER, HOLD_BOX_OUTER + HOLD_BOX_GAP, HOLD_BOX_BORDER};
+  for (int i = 0; i < 4; i++) { // black, white, black, white: each fills the inside of the last
+    const int e = edges[i];
+    bbep.fillRect(x + e, y + e, w - 2 * e, h - 2 * e, i % 2 ? BBEP_WHITE : BBEP_BLACK);
+  }
+  const int baseline = y + inset + ascent;
+  if (step < steps) { // one line, centered in the room for two
+    bbep.drawString(holding, x + (w - r0.w) / 2, baseline + line_step / 2);
+  } else {
+    bbep.drawString(line1, x + (w - r1.w) / 2, baseline);
+    bbep.drawString(line2, x + (w - r2.w) / 2, baseline + line_step);
+  }
+  draw_hold_bar(x + (w - HOLD_BAR_W) / 2, y + h - inset - HOLD_BAR_H, step, steps);
 
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
   if (!display_update_epaper(REFRESH_PARTIAL, false)) {
-    Log_error("Button hold progress: e-paper update failed");
+    Log_error("Button hold box: e-paper update failed");
   }
   Log_info("Button hold progress %d/%d", step, steps);
 #endif
 }
 
-bool display_button_hold_progress_busy(void) {
+bool display_button_hold_busy(void) {
 #if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-  return hold_bar_drawn && bbep.isBusy();
+  return hold_box_active && bbep.isBusy();
 #else
   return false;
 #endif
 }
 
-void display_end_button_hold_progress(void) {
+void display_end_button_hold(void) {
 #if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-  if (!hold_bar_drawn) return;
+  if (!hold_box_active) return;
   bbep.wait();
   bbep.writeCmd(UC8151_PTOU);
   bbep.freeBuffer();
-  hold_bar_drawn = false;
-#endif
-}
-
-// The screen shown while the button is held past BUTTON_HOLD_TIME (OG): two lines of text in the
-// middle of a white screen, with a blank line between them
-void display_show_button_hold_dialog(void) {
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-  const char line1[] = "Release button to open settings.";
-  const char line2[] = "Keep holding to soft reset.";
-
-  display_init();
-  display_prepare_message();
-  bbep.fillScreen(BBEP_WHITE);
-  use_message_font();
-
-  // getStringBox() measures from the cursor (the baseline): rect.y - cursor y is the top's offset
-  BB_RECT r1, r2;
-  bbep.setCursor(0, 0);
-  bbep.getStringBox(line1, &r1);
-  bbep.getStringBox(line2, &r2);
-  const int line_h = max(r1.h, r2.h);
-  const int ascent = -min(r1.y, r2.y);
-  const int top = (bbep.height() - 3 * line_h) / 2;
-  bbep.drawString(line1, (bbep.width() - r1.w) / 2, top + ascent);
-  bbep.drawString(line2, (bbep.width() - r2.w) / 2, top + 2 * line_h + ascent);
-
-  if (!display_update_epaper(REFRESH_FAST, true, true, PLANE_0)) {
-    Log_error("Button hold screen: e-paper update failed");
-  }
-  bbep.freeBuffer();
+  hold_box_active = false;
 #endif
 }

@@ -26,14 +26,11 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 
 void display_show_msg_qa(const float *voltage, const float *temperature, bool qa_result);
 
-// Shows "Release button to open settings. / Keep holding to soft reset." on a white screen (TRMNL OG
-// only; a no-op elsewhere)
-void display_show_button_hold_dialog(void);
-
-// The button hold progress bar (TRMNL OG only; no-ops elsewhere): a pill at the bottom center of the
-// current screen, step/steps of it filled. The refresh runs on after it returns: draw the next step
-// only once display_button_hold_progress_busy() is false, and end with
-// display_end_button_hold_progress() before anything else draws.
-void display_show_button_hold_progress(int step, int steps);
-bool display_button_hold_progress_busy(void);
-void display_end_button_hold_progress(void);
+// A box over the middle of the current screen while the button is held (TRMNL OG only; no-ops
+// elsewhere): a progress bar, step/steps of it filled, under "Keep holding...", or once it's full
+// "Release now to open settings. / Keep holding to soft reset." The refresh runs on after it returns:
+// draw the next step only once display_button_hold_busy() is false, and call
+// display_end_button_hold() before anything else draws.
+void display_show_button_hold(int step, int steps);
+bool display_button_hold_busy(void);
+void display_end_button_hold(void);
