@@ -16,6 +16,7 @@ struct ApiSetupResponse {
   String friendly_id;
   String image_url;
   String message;
+  bool is_paired; // linked to an account already; false when the server does not send it
 };
 
 enum class ApiDisplayOutcome {

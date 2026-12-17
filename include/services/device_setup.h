@@ -34,6 +34,7 @@ struct DeviceSetupResult {
   String friendlyId;             // for the FRIENDLY_ID screen
   ApiSetupResponse apiResponse;  // for the MAC_NOT_REGISTERED screen (404)
   MSG errorScreen = NONE;        // error screen to show, NONE for no screen
+  bool isPaired = false;         // linked to an account: go straight to its content
   bool showSetupScreen = false;  // draw the FRIENDLY_ID screen
   bool shouldGoToSleep = false;  // 404 path: put the device to sleep
 };
