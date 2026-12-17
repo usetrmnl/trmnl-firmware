@@ -752,8 +752,11 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 #define HOLD_BAR_W        240
 #define HOLD_BAR_H        28
 #define HOLD_BAR_BORDER   3
-#define HOLD_BAR_GAP      24 // from the text to the bar
-#define HOLD_TEXT_LEADING 10 // between the two lines of text
+#define HOLD_BAR_GAP      24 // from the items to the bar, and from the bar to the text below it
+#define HOLD_ITEM_LEADING 20 // between two items
+#define HOLD_ARROW_W      14
+#define HOLD_ARROW_H      18
+#define HOLD_ITEM_X       30 // from the arrow's left edge to the item's text
 
 static bool hold_box_active = false;
 
@@ -814,17 +817,36 @@ static bool begin_hold_box(void) {
   return true;
 }
 
-// A pill, step/steps of its inside filled from the left
-static void draw_hold_bar(int x, int y, int step, int steps) {
+// The arrow beside the current item, pointing right
+static void draw_hold_arrow(int x, int center_y) {
+  for (int row = 0; row < HOLD_ARROW_H; row++) {
+    const int from_edge = min(row, HOLD_ARROW_H - 1 - row) + 1;
+    bbep.fillRect(x, center_y - HOLD_ARROW_H / 2 + row, HOLD_ARROW_W * from_edge * 2 / HOLD_ARROW_H, 1, BBEP_BLACK);
+  }
+}
+
+// A pill with text in it, step/steps of its inside filled from the left. The text is white on the filled part.
+static void draw_hold_bar(int x, int y, int step, int steps, const char *text) {
   display_fill_pill(x, y, HOLD_BAR_W, HOLD_BAR_H, BBEP_BLACK);
   const int ix = x + HOLD_BAR_BORDER, iy = y + HOLD_BAR_BORDER;
   const int iw = HOLD_BAR_W - 2 * HOLD_BAR_BORDER, ih = HOLD_BAR_H - 2 * HOLD_BAR_BORDER;
   display_fill_pill(ix, iy, iw, ih, BBEP_WHITE);
+
+  BB_RECT r;
+  bbep.setCursor(0, 0);
+  bbep.getStringBox(text, &r);
+  // Centered by its ascent, so a descender doesn't move the line
+  bbep.drawString(text, x + (HOLD_BAR_W - r.w) / 2, y + (HOLD_BAR_H - r.y) / 2);
+
+  // Fill by inverting the 1-bit image buffer
+  uint8_t *buffer = (uint8_t *)bbep.getBuffer();
+  const int stride = (bbep.width() + 7) / 8;
   const int filled = ix + iw * step / steps;
   for (int row = 0; row < ih; row++) {
     const int inset = display_pill_inset(ih, row);
-    const int left = ix + inset, right = min(filled, ix + iw - inset);
-    if (right > left) bbep.fillRect(left, iy + row, right - left, 1, BBEP_BLACK);
+    const int right = min(filled, ix + iw - inset);
+    for (int px = ix + inset; px < right; px++)
+      buffer[(iy + row) * stride + px / 8] ^= 0x80 >> (px & 7);
   }
 }
 #endif
@@ -834,31 +856,30 @@ static void draw_hold_bar(int x, int y, int step, int steps) {
 // refreshed: the rest of the screen stays. writeRegion() puts the controller in partial-window mode (PTIN), which the
 // refresh keeps to the window; display_end_button_hold() takes it out (PTOU) so the next full-screen write covers the
 // whole panel. The refresh doesn't wait, so the button is read while it runs.
-void display_show_button_hold(int step, int steps) {
+void display_show_button_hold(int item, int step, int steps) {
 #ifdef BB_EPAPER
-  const char holding[] = "Keep holding for settings..."; // the font has no ellipsis
-  const char line1[] = "Release now to open settings.";
-  const char line2[] = "Keep holding for soft reset...";
+  const char *const items[] = {"Special function", "Settings", "Reset"};
+  const int item_count = sizeof(items) / sizeof(items[0]);
+  const char release[] = "Release to select";
+  const bool resetting = item == item_count - 1; // it's chosen without a release
 
   const bool first = !hold_box_active;
   if (!begin_hold_box()) return;
   use_message_font();
 
   // getStringBox() measures from the cursor (the baseline): rect.y - cursor y is the top's offset
-  BB_RECT r0, r1, r2;
+  BB_RECT r, release_r;
   bbep.setCursor(0, 0);
-  bbep.getStringBox(holding, &r0);
-  bbep.getStringBox(line1, &r1);
-  bbep.getStringBox(line2, &r2);
-  const int line_h = max(r1.h, r2.h);
-  const int ascent = -min(r1.y, r2.y);
-  const int line_step = line_h + HOLD_TEXT_LEADING;
+  bbep.getStringBox(items[0], &r); // has both an ascender and a descender
+  bbep.getStringBox(release, &release_r);
+  const int ascent = -r.y;
+  const int item_step = r.h + HOLD_ITEM_LEADING;
 
-  // The box has room for two lines of text above the bar, so it stays the same size throughout
-  const int text_h = line_step + line_h;
+  // Nothing moves or changes size from one step to the next but the arrow and the bar
+  const int items_h = (item_count - 1) * item_step + r.h;
   const int inset = HOLD_BOX_BORDER + HOLD_BOX_PADDING;
-  const int w = max(HOLD_BAR_W, max(r0.w, max(r1.w, r2.w))) + 2 * inset;
-  const int h = text_h + HOLD_BAR_GAP + HOLD_BAR_H + 2 * inset;
+  const int w = HOLD_BAR_W + 2 * inset;
+  const int h = items_h + HOLD_BAR_GAP + HOLD_BAR_H + HOLD_BAR_GAP + release_r.h + 2 * inset;
   const int y = (bbep.height() - h) / 2;
 
   // writeRegion() works in whole bytes: keep the window's x and w multiples of 8
@@ -874,21 +895,25 @@ void display_show_button_hold(int step, int steps) {
     const int e = edges[i];
     bbep.fillRect(x + e, y + e, w - 2 * e, h - 2 * e, i % 2 ? BBEP_WHITE : BBEP_BLACK);
   }
-  const int baseline = y + inset + ascent;
-  if (step < steps) { // one line, centered in the room for two
-    bbep.drawString(holding, x + (w - r0.w) / 2, baseline + line_step / 2);
-  } else {
-    bbep.drawString(line1, x + (w - r1.w) / 2, baseline);
-    bbep.drawString(line2, x + (w - r2.w) / 2, baseline + line_step);
+  const int left = x + inset;
+  for (int i = 0; i < item_count; i++) {
+    const int baseline = y + inset + ascent + i * item_step;
+    if (i == item) draw_hold_arrow(left, baseline - ascent / 2);
+    bbep.drawString(items[i], left + HOLD_ITEM_X, baseline);
   }
-  draw_hold_bar(x + (w - HOLD_BAR_W) / 2, y + h - inset - HOLD_BAR_H, step, steps);
+  const int bar_y = y + inset + items_h + HOLD_BAR_GAP;
+  draw_hold_bar(left, bar_y, step, steps,
+                resetting ? "Resetting..." : "Hold for next item..."); // the font has no ellipsis
+  if (!resetting) {
+    bbep.drawString(release, x + (w - release_r.w) / 2, bar_y + HOLD_BAR_H + HOLD_BAR_GAP - release_r.y);
+  }
 
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
   // The first box goes over any image, grayscale included, so every pixel of it is driven. After that
   // the panel knows what the window shows.
   load_hold_waveform(first ? HOLD_DRIVE_ALL : HOLD_DRIVE_CHANGED);
   hold_panel_cmd(UC8151_DRF, {0x00});
-  Log_info("Button hold progress %d/%d", step, steps);
+  Log_info("Button hold item %d, progress %d/%d", item, step, steps);
 #endif
 }
 

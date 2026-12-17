@@ -12,28 +12,46 @@
 
 #include "trmnl_log.h"
 
-// hold_dialog: from BUTTON_HOLD_PROGRESS_STEP into the press, show a box with a progress bar that fills
-// one step a second; once it's full (BUTTON_HOLD_TIME), the box says what releasing or holding on will do
+// Draws the hold menu for a press held this long: the arrow is at what releasing it now does, and the bar fills one
+// step per BUTTON_HOLD_PROGRESS_STEP on the way to the next item
+static void show_button_hold(unsigned long held) {
+  if (held >= BUTTON_SOFT_RESET_TIME) {
+    display_show_button_hold(2, 1, 1);
+    return;
+  }
+  const bool settings = held >= BUTTON_HOLD_TIME;
+  const unsigned long from = settings ? BUTTON_HOLD_TIME : BUTTON_MEDIUM_HOLD_TIME;
+  const unsigned long to = settings ? BUTTON_SOFT_RESET_TIME : BUTTON_HOLD_TIME;
+  display_show_button_hold(settings ? 1 : 0, (held - from) / BUTTON_HOLD_PROGRESS_STEP,
+                           (to - from) / BUTTON_HOLD_PROGRESS_STEP);
+}
+
+// hold_dialog: from BUTTON_MEDIUM_HOLD_TIME into the press, show a menu of what releasing the button does
 static unsigned long wait_for_button_release(unsigned long start_time, bool hold_dialog) {
-  const int steps = BUTTON_HOLD_TIME / BUTTON_HOLD_PROGRESS_STEP;
-  int shown = 0; // progress bar steps drawn
+  unsigned long shown = 0; // BUTTON_HOLD_PROGRESS_STEPs into the press when the menu was last drawn
+  unsigned long held = millis() - start_time;
   pinMode(pDevice->interrupt_pin, INPUT);
-  while (digitalRead(pDevice->interrupt_pin) == LOW && millis() - start_time < BUTTON_SOFT_RESET_TIME) {
+  while (digitalRead(pDevice->interrupt_pin) == LOW && held < BUTTON_SOFT_RESET_TIME) {
     // Each refresh runs on while the button is read: the next waits for it (and may skip steps)
-    if (hold_dialog && shown < steps && !display_button_hold_busy()) {
-      int due = min((int)((millis() - start_time) / BUTTON_HOLD_PROGRESS_STEP), steps);
-      if (due > shown) {
-        shown = due;
-        display_show_button_hold(shown, steps);
-      }
+    if (hold_dialog && held >= BUTTON_MEDIUM_HOLD_TIME && held / BUTTON_HOLD_PROGRESS_STEP > shown &&
+        !display_button_hold_busy()) {
+      shown = held / BUTTON_HOLD_PROGRESS_STEP;
+      show_button_hold(held);
     }
     delay(10);
+    held = millis() - start_time;
   }
-  display_end_button_hold(); // waits for a refresh still running; a no-op if nothing was drawn
-  if (millis() - start_time >= BUTTON_SOFT_RESET_TIME) {
+  // What the press does is settled here: the refresh waited for below doesn't count as holding
+  if (held >= BUTTON_SOFT_RESET_TIME) {
+    if (hold_dialog) {
+      while (display_button_hold_busy())
+        delay(10);
+      show_button_hold(held);
+    }
     buzzer().beepPattern(3, 100, 100);
   }
-  return millis() - start_time;
+  display_end_button_hold(); // waits for a refresh still running; a no-op if nothing was drawn
+  return held;
 }
 
 static ButtonPressResult classify_press_duration(unsigned long duration) {

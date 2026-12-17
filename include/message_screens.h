@@ -26,11 +26,11 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 
 void display_show_msg_qa(const float *voltage, const float *temperature, bool qa_result);
 
-// A box over the middle of the current screen while the button is held (only boards with the OG's
-// 7.5" black and white panel; no-ops on the rest): a progress bar, step/steps of it filled, under "Keep holding for
-// settings...", or once it's full "Release now to open settings. / Keep holding for soft reset..." The refresh runs on
-// after it returns: draw the next step only once display_button_hold_busy() is false, and call
+// A menu in a box over the middle of the current screen while the button is held (only boards with the OG's 7.5" black
+// and white panel; no-ops on the rest). The arrow is at what releasing the button now does: item 0 = special function,
+// 1 = settings, 2 = reset (which doesn't wait for the release). A bar, step/steps of it filled, leads to the next item.
+// The refresh runs on after it returns: draw the next step only once display_button_hold_busy() is false, and call
 // display_end_button_hold() before anything else draws.
-void display_show_button_hold(int step, int steps);
+void display_show_button_hold(int item, int step, int steps);
 bool display_button_hold_busy(void);
 void display_end_button_hold(void);
