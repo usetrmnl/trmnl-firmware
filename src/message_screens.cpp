@@ -1,6 +1,7 @@
 #include <display_internal.h>
 #include <display_widgets.h>
 #include <globals.h>
+#include <initializer_list>
 #include <message_screens.h>
 #include <trmnl_log.h>
 
@@ -756,6 +757,52 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 static bool hold_box_active = false;
 static bool hold_box_unsupported = false; // not a UC81xx panel: no window refresh
 
+// Which pixels of the window a refresh drives
+enum HoldRefresh { HOLD_DRIVE_ALL, HOLD_DRIVE_CHANGED };
+
+// Loads the box's own refresh waveform. bb_epaper's partial refresh drives the pixels turning white and
+// then those turning black, 30 frames each (about 1.3 s in all), so the bar couldn't keep up with its
+// one step a second. This drives both at once, in about 0.6 s.
+static void load_hold_waveform(HoldRefresh refresh) {
+  const uint8_t FRAMES = 30; // at 50 Hz, as many as bb_epaper gives each color
+  const uint8_t NONE = 0x00, TO_BLACK = 0x40, TO_WHITE = 0x80;
+  const bool all = refresh == HOLD_DRIVE_ALL;
+  const struct {
+    uint8_t cmd, drive;
+  } luts[] = {
+      {UC8151_LUT_VCOM, NONE},   {UC8151_LUT_WW, all ? TO_WHITE : NONE}, {UC8151_LUT_BW, TO_WHITE},
+      {UC8151_LUT_WB, TO_BLACK}, {UC8151_LUT_BB, all ? TO_BLACK : NONE}, {UC8151_LUT_VCOM2, NONE},
+  };
+  for (const auto &lut : luts) {
+    uint8_t rows[42] = {lut.drive, FRAMES, 1, 0, 0, 1}; // one row: the drive, then a frame to discharge
+    bbep.writeCmd(lut.cmd);
+    bbep.writeData(rows, sizeof(rows));
+  }
+}
+
+static void hold_panel_cmd(uint8_t cmd, std::initializer_list<uint8_t> args) {
+  uint8_t data[8];
+  int n = 0;
+  for (uint8_t arg : args)
+    data[n++] = arg;
+  bbep.writeCmd(cmd);
+  if (n) bbep.writeData(data, n);
+}
+
+// Powers the panel up as bb_epaper's 1-bit partial refresh does (epd75_init_sequence_partial), for
+// every temperature profile. It stays on from step to step.
+static void start_hold_panel(void) {
+  hold_panel_cmd(UC8151_PWR, {0x07, 0x07, 0x3f, 0x3f});
+  hold_panel_cmd(0x82, {0x1e}); // VCOM DC
+  hold_panel_cmd(UC8151_PON, {});
+  bbep.wait();
+  hold_panel_cmd(UC8151_PSR, {0x3f}); // 1-bit, waveform from the registers
+  hold_panel_cmd(UC8151_TRES, {0x03, 0x20, 0x01, 0xe0});
+  hold_panel_cmd(0x15, {0x00});
+  hold_panel_cmd(UC8151_CDI, {0x29, 0x07}); // the new image becomes the old one after a refresh
+  hold_panel_cmd(UC8151_TCON, {0x22});
+}
+
 static bool begin_hold_box(void) {
   if (hold_box_active) return true;
   if (hold_box_unsupported) return false;
@@ -766,6 +813,7 @@ static bool begin_hold_box(void) {
     return false;
   }
   display_prepare_message();
+  start_hold_panel();
   hold_box_active = true;
   return true;
 }
@@ -786,16 +834,16 @@ static void draw_hold_bar(int x, int y, int step, int steps) {
 #endif
 
 // The OG's UC8179 keeps its last image through deep sleep, so only the box's window is written and
-// refreshed (a partial refresh, against the image the panel still holds): the rest of the screen
-// stays. writeRegion() puts the controller in partial-window mode (PTIN), which the refresh keeps to
-// the window; display_end_button_hold() takes it out (PTOU) so the next full-screen write covers the
+// refreshed: the rest of the screen stays. writeRegion() puts the controller in partial-window mode (PTIN), which the
+// refresh keeps to the window; display_end_button_hold() takes it out (PTOU) so the next full-screen write covers the
 // whole panel. The refresh doesn't wait, so the button is read while it runs.
 void display_show_button_hold(int step, int steps) {
 #if defined(BB_EPAPER) && defined(BOARD_TRMNL)
   const char holding[] = "Keep holding for settings..."; // the font has no ellipsis
   const char line1[] = "Release now to open settings.";
-  const char line2[] = "Keep holding to soft reset.";
+  const char line2[] = "Keep holding for soft reset...";
 
+  const bool first = !hold_box_active;
   if (!begin_hold_box()) return;
   use_message_font();
 
@@ -839,9 +887,10 @@ void display_show_button_hold(int step, int steps) {
   draw_hold_bar(x + (w - HOLD_BAR_W) / 2, y + h - inset - HOLD_BAR_H, step, steps);
 
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
-  if (!display_update_epaper(REFRESH_PARTIAL, false)) {
-    Log_error("Button hold box: e-paper update failed");
-  }
+  // The first box goes over any image, grayscale included, so every pixel of it is driven. After that
+  // the panel knows what the window shows.
+  load_hold_waveform(first ? HOLD_DRIVE_ALL : HOLD_DRIVE_CHANGED);
+  hold_panel_cmd(UC8151_DRF, {0x00});
   Log_info("Button hold progress %d/%d", step, steps);
 #endif
 }
