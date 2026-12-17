@@ -792,7 +792,7 @@ static void draw_hold_bar(int x, int y, int step, int steps) {
 // whole panel. The refresh doesn't wait, so the button is read while it runs.
 void display_show_button_hold(int step, int steps) {
 #if defined(BB_EPAPER) && defined(BOARD_TRMNL)
-  const char holding[] = "Keep holding..."; // the font has no ellipsis
+  const char holding[] = "Keep holding for settings..."; // the font has no ellipsis
   const char line1[] = "Release now to open settings.";
   const char line2[] = "Keep holding to soft reset.";
 
@@ -812,7 +812,7 @@ void display_show_button_hold(int step, int steps) {
   // The box has room for two lines of text above the bar, so it stays the same size throughout
   const int text_h = line_step + line_h;
   const int inset = HOLD_BOX_BORDER + HOLD_BOX_PADDING;
-  const int w = max(HOLD_BAR_W, max(r1.w, r2.w)) + 2 * inset;
+  const int w = max(HOLD_BAR_W, max(r0.w, max(r1.w, r2.w))) + 2 * inset;
   const int h = text_h + HOLD_BAR_GAP + HOLD_BAR_H + 2 * inset;
   const int y = (bbep.height() - h) / 2;
 
