@@ -48,7 +48,6 @@ ApiDisplayResult fetchApiDisplay(ApiDisplayInputs &apiDisplayInputs) {
   String payload = request.bodyAsString();
   Log_info("Content size: %" PRIu32, request.bodySize());
   Log_info("Free heap size: %" PRIu32, ESP.getMaxAllocHeap());
-  Log_info("Payload - %s", payload.c_str());
 
   auto apiResponse = parseResponse_apiDisplay(payload);
 

@@ -55,7 +55,6 @@ ApiSetupResult fetchApiSetup(ApiSetupInputs &apiSetupInputs) {
                       String payload = https->getString();
                       size_t size = https->getSize();
                       Log_info("Content size: %d", size);
-                      Log_info("Payload - %s", payload.c_str());
 
                       auto apiResponse = parseResponse_apiSetup(payload);
 

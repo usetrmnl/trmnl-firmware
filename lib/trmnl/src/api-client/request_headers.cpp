@@ -1,4 +1,5 @@
 #include <api-client/request_headers.h>
+#include <log_upload_policy.h>
 #include <trmnl_log.h>
 
 HttpHeaderList buildDisplayHeaders(const ApiDisplayInputs &inputs) {
@@ -35,13 +36,17 @@ HttpHeaderList buildDisplayHeaders(const ApiDisplayInputs &inputs) {
   headers.push_back({"Image-Cached", inputs.imageCached ? "true" : "false"});
   headers.push_back({"Wake-Time", String(inputs.prevWakeTime)});
   headers.push_back({"Reset-Reason", inputs.resetReason});
+#if TRMNL_LOG_UPLOADS
   if (inputs.diagnostics.length() > 0) headers.push_back({"Diagnostics", inputs.diagnostics});
+#endif
   headers.push_back({"RSSI", String(inputs.rssi)});
   if (inputs.wifiBand.length() > 0) headers.push_back({"WiFi-Band", inputs.wifiBand});
   headers.push_back({"Temperature-Profile", "true"});
   headers.push_back({"Width", String(inputs.displayWidth)});
   headers.push_back({"Height", String(inputs.displayHeight)});
+#if TRMNL_LOG_UPLOADS
   headers.push_back({"Log-Level", get_verbose_logging() ? "debug" : "info"});
+#endif
 
   if (inputs.specialFunction != SF_NONE) {
     // "true" runs the function configured on the server; a name asks for that function
@@ -94,4 +99,8 @@ String formatHeaders(const HttpHeaderList &headers) {
   return out;
 }
 
-void logHeaders(const HttpHeaderList &headers) { Log_info("Added headers:\n%s", formatHeaders(headers).c_str()); }
+void logHeaders(const HttpHeaderList &headers) {
+  // The wire formatter includes credentials. Keep the diagnostic value-free,
+  // including for any future authentication schemes.
+  Log_info("Added %u request headers", (unsigned)headers.size());
+}

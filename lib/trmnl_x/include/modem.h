@@ -17,7 +17,7 @@ private:
   bool _initialized = false;
   int32_t _lastSignalRssi = 0;
   String waitForResponse(const String& expected, unsigned long timeoutMs);
-  bool setRequestHeaders(const String& reqHeaders); // AT+HTTPCHEAD, one "Key: Value" per line
+  bool setRequestHeaders(const String& reqHeaders, unsigned long start = 0, unsigned long budget = 0); // AT+HTTPCHEAD, one "Key: Value" per line
 
 public:
   Modem(uint32_t baudRate);

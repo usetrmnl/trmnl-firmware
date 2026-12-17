@@ -4,8 +4,10 @@
 // --- Persistence & long-lived services ---
 Preferences preferences;
 PreferencesPersistence preferencesPersistence(preferences);
+#if TRMNL_LOG_UPLOADS
 StoredLogs storedLogs(LOG_MAX_NOTES_NUMBER / 2, LOG_MAX_NOTES_NUMBER / 2, PREFERENCES_LOG_KEY,
                       PREFERENCES_LOG_BUFFER_HEAD_KEY, preferencesPersistence);
+#endif
 RefreshInterval refreshInterval(preferencesPersistence);
 FirmwareUpdateService firmwareUpdateService(preferencesPersistence, systemClock(), WIFI_CONNECTION_RSSI);
 
@@ -17,7 +19,9 @@ char filename[1024];      // image URL
 char message_buffer[128]; // message to show on the screen
 bool status = false;      // need to download a new image
 bool reset_firmware = false; // need to reset credentials
-bool log_retry = false;      // need to log connection retry
+#if TRMNL_LOG_UPLOADS
+bool log_retry = false; // need to log connection retry
+#endif
 
 // --- Wake / sleep state ---
 unsigned long startup_time = 0;
