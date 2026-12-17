@@ -1,3 +1,4 @@
+#include <board_config.h>
 #include <display_internal.h>
 #include <display_widgets.h>
 #include <globals.h>
@@ -740,7 +741,7 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
   present_setup_message();
 }
 
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
+#ifdef BB_EPAPER
 // Two concentric borders: 1 px, a 2 px gap, 2 px
 #define HOLD_BOX_OUTER    1
 #define HOLD_BOX_GAP      2
@@ -755,7 +756,6 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 #define HOLD_TEXT_LEADING 10 // between the two lines of text
 
 static bool hold_box_active = false;
-static bool hold_box_unsupported = false; // not a UC81xx panel: no window refresh
 
 // Which pixels of the window a refresh drives
 enum HoldRefresh { HOLD_DRIVE_ALL, HOLD_DRIVE_CHANGED };
@@ -805,13 +805,9 @@ static void start_hold_panel(void) {
 
 static bool begin_hold_box(void) {
   if (hold_box_active) return true;
-  if (hold_box_unsupported) return false;
+  // The commands and waveform are for the OG's 7.5" black and white panel, which other boards use too
+  if (pDevice->panel_set != EPD_75) return false;
   display_init();
-  if (bbep.getChip() != BBEP_CHIP_UC81xx) {
-    Log_info("Button hold box: not a UC81xx panel, skipped");
-    hold_box_unsupported = true;
-    return false;
-  }
   display_prepare_message();
   start_hold_panel();
   hold_box_active = true;
@@ -833,12 +829,13 @@ static void draw_hold_bar(int x, int y, int step, int steps) {
 }
 #endif
 
-// The OG's UC8179 keeps its last image through deep sleep, so only the box's window is written and
+// Boards with the OG's 7.5" black and white panel (EPD_75); a no-op on the rest.
+// The panel (UC8179) keeps its last image through deep sleep, so only the box's window is written and
 // refreshed: the rest of the screen stays. writeRegion() puts the controller in partial-window mode (PTIN), which the
 // refresh keeps to the window; display_end_button_hold() takes it out (PTOU) so the next full-screen write covers the
 // whole panel. The refresh doesn't wait, so the button is read while it runs.
 void display_show_button_hold(int step, int steps) {
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
+#ifdef BB_EPAPER
   const char holding[] = "Keep holding for settings..."; // the font has no ellipsis
   const char line1[] = "Release now to open settings.";
   const char line2[] = "Keep holding for soft reset...";
@@ -896,7 +893,7 @@ void display_show_button_hold(int step, int steps) {
 }
 
 bool display_button_hold_busy(void) {
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
+#ifdef BB_EPAPER
   return hold_box_active && bbep.isBusy();
 #else
   return false;
@@ -904,7 +901,7 @@ bool display_button_hold_busy(void) {
 }
 
 void display_end_button_hold(void) {
-#if defined(BB_EPAPER) && defined(BOARD_TRMNL)
+#ifdef BB_EPAPER
   if (!hold_box_active) return;
   bbep.wait();
   bbep.writeCmd(UC8151_PTOU);
