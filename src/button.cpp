@@ -82,7 +82,8 @@ static ButtonPressResult classify_button_presses() {
     return long_press_result;
   }
 
-  if (press_duration > 50) {
+  // On a button wake the press started before this check, so even a short remainder is a real press
+  if (press_duration > 50 || time_start < 2000) {
     Log_info("Button: first press detected, waiting for second press");
     return wait_for_second_press(time_start);
   }
