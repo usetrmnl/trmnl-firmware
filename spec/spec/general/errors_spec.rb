@@ -53,7 +53,7 @@ General.describe "Errors" do
     end
 
     it "image cut short on weak wifi" do
-      dev.mock.set_fault("/images/*", truncate: 1000)
+      dev.mock.set_fault("/images/*", truncate: 100) # the color panels' PNG is only 297 bytes
       # a cut-short image ends as HTTPS_TIMED_OUT, which has no weak wifi variant
       boot_with_error(networks: weak) { |s| expect(s).to show_message("image_timeout.png", [140, 380, 520, 32]) }
     end
