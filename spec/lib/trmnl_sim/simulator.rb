@@ -159,9 +159,10 @@ module TrmnlSim
 
     def status = get_json("/status")
 
-    # Hold (true) or release (false) the physical button.
-    def button(down)
-      post("/button", { down: })
+    # Hold (true) or release (false) the physical button, or `name`, one of the board's
+    # others (status["board"]["extra_buttons"], e.g. the Frame's "BTN3" and "BTN4").
+    def button(down, name: nil)
+      post("/button", name ? { down:, button: name } : { down: })
     end
 
     # Press and hold the button for `ms` of virtual time, then release.

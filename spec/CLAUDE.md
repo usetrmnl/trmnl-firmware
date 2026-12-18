@@ -27,7 +27,7 @@ or `SIM_BIN`) against mock TRMNL servers, checked with RSpec. README.md is the f
   `core` / `byod` / `all`, each optionally `:full` or `:smoke`. A listed device runs its own
   specs and the general `:smoke` examples; `:full` runs every general example on it too,
   `:smoke` only its `:smoke` examples. Default
-  `trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr`; unlisted devices and missing
+  `trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr trmnl_frame`; unlisted devices and missing
   builds are left out (a new example without `:smoke` needs its device listed with `:full`).
   `SLOW=1`, `NO_CACHE=1` as needed.
 - While iterating, run ONE group or example at a time under a hard limit and clean up:

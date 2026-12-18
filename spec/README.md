@@ -52,8 +52,8 @@ it on the PlatformIO env selected in the status bar.
 every other board; `all`), each optionally `:full` or `:smoke`. A listed device runs its own
 specs plus the general `:smoke` examples (one per area); `:full` runs every general example on
 it too, and `:smoke` only its `:smoke` examples. The default is
-`trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr`. Unlisted devices and missing builds
-are skipped (missing builds fail under CI).
+`trmnl:full TRMNL_X trmnl_4clr trmnl_gen2 trmnl_gen2_4clr trmnl_frame`. Unlisted devices and
+missing builds are skipped (missing builds fail under CI).
 
 `rake spec` runs the same `rspec` in every worker, and they share the examples out between
 them as they go ([work_queue.rb](spec/support/work_queue.rb)): each example runs in the first
@@ -153,7 +153,8 @@ See the trmnl-sim README for the control API, fault injection and memcheck detai
 
 The firmware's [build.yml](../.github/workflows/build.yml) calls
 [integration.yml](../.github/workflows/integration.yml): it runs `rake check`, and alongside it one
-job each for `trmnl` (`:full`), `TRMNL_X` (`:smoke`) and `trmnl_4clr` (BWRY) on Linux that builds
+job each for `trmnl` (`:full`), `TRMNL_X` (`:smoke`), `trmnl_4clr` (BWRY) and `trmnl_frame`
+(`:smoke`) on Linux that builds
 that env and runs `rake spec` on it (the setup cache starts empty, so every setup flow runs once
 per run) with the latest headless
 [trmnl-sim release](https://github.com/usetrmnl/trmnl-sim/releases), uploading logs, screens
