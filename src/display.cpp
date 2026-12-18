@@ -102,16 +102,12 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
 #ifdef BOARD_TRMNL_FRAME
   FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
 #else
+  // Without a fast mode, bb_epaper would skip the init sequence, which also turns the panel's power back on
+  if (refreshMode == REFRESH_FAST && !bbep.hasFastRefresh()) refreshMode = REFRESH_FULL;
   if (writePlane) {
-    bbep.writePlane(plane);
+    bbep.writePlane(plane, false, refreshMode);
   }
-  if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
-    Log_info("Color EPD, must use full refresh mode");
-    refreshMode = REFRESH_FULL;
-    if (bbep.capabilities() & BBEP_7COLOR) {
-      wait = true;
-    }
-  } else if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
+  if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
     refreshMode = REFRESH_FAST;
     Log_info("Can't do partial refresh, no previous image");
   } else if (refreshMode == REFRESH_PARTIAL) {
@@ -455,8 +451,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
 #endif // BB_EPAPER
     }
 #ifdef BB_EPAPER
-    bbep.writePlane(); // send image data to the EPD (converting it if needed to 4/6-clr)
     iRefreshMode = REFRESH_PARTIAL;
+    if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
+      iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
+    }
+    bbep.writePlane(PLANE_0, false, iRefreshMode); // send image data to the EPD (converting it if needed to 4/6-clr)
 #endif // BB_EPAPER
     iUpdateCount = 1; // use partial update
   }
@@ -522,7 +521,11 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
         // Seeed Sticky: fast refresh on this panel isn't working and full refresh = fast
     iRefreshMode = REFRESH_FULL;
   }
-  if (!display_update_epaper(iRefreshMode, bWait, bAlloc)) {
+  bool bWritePlane = bAlloc;
+#ifdef BOARD_TRMNL_FRAME
+  bWritePlane &= (iRefreshMode != REFRESH_FULL);
+#endif // BOARD_TRMNL_FRAME
+  if (!display_update_epaper(iRefreshMode, bWait, bWritePlane)) {
     Log_error("display_show_image: e-paper update failed");
     if (bAlloc) {
       bbep.freeBuffer();

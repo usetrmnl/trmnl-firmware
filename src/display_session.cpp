@@ -26,6 +26,10 @@
 
 #include "displayed_image.h"
 
+#ifdef BOARD_TRMNL_FRAME
+#include <draw_watch.h>
+#endif
+
 #ifdef BOARD_TRMNL_X
 #include <touchbar_actions.h>
 
@@ -68,6 +72,8 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
       write_verbose_logging(enabled);
     }
   }
+
+  if (apiResponse.features_present) featureFlags.apply(apiResponse.features);
 
   if (special_function == SF_NONE) {
     uint64_t request_status = apiResponse.status;
@@ -493,6 +499,9 @@ https_request_err_e downloadAndShow(float batteryVoltage) {
   apiDisplayResult = fetchApiDisplay(apiDisplayInputs);
   if (apiDisplayResult.error != HTTPS_NO_ERR) return apiDisplayResult.error;
   last_panel_power_on_ms = 0; // the server has it; a wake that does not draw must not send it again
+#ifdef BOARD_TRMNL_FRAME
+  drawWatchReported();
+#endif
 
   https_request_err_e result = handleApiDisplayResponse(apiDisplayResult.response);
   if (apiDisplayResult.response.filename.startsWith("screen_wiper")) {

@@ -1,5 +1,6 @@
 #include <api_response_parsing.h>
 #include <bmp.h>
+#include <feature_flags.h>
 #include <unity.h>
 
 void assert_response_equal(ApiDisplayResponse expected, ApiDisplayResponse actual) {
@@ -83,6 +84,35 @@ void test_parseResponse_apiDisplay_power_good_timeout_defaults_to_zero(void) {
   TEST_ASSERT_EQUAL_UINT32(0, parseResponse_apiDisplay(input).power_good_timeout);
 }
 
+void test_parseResponse_apiDisplay_reads_features(void) {
+  String input = "{\"status\":0,\"features\":[\"canary\",\"not_a_flag\"]}";
+
+  auto parsed = parseResponse_apiDisplay(input);
+  TEST_ASSERT_TRUE(parsed.features_present);
+  TEST_ASSERT_EQUAL_UINT32(1u << static_cast<uint8_t>(FeatureFlag::CANARY), parsed.features);
+}
+
+// An empty array turns every flag off, which is not the same as an answer without the array.
+void test_parseResponse_apiDisplay_reads_empty_features(void) {
+  String input = "{\"status\":0,\"features\":[]}";
+
+  auto parsed = parseResponse_apiDisplay(input);
+  TEST_ASSERT_TRUE(parsed.features_present);
+  TEST_ASSERT_EQUAL_UINT32(0, parsed.features);
+}
+
+void test_parseResponse_apiDisplay_features_absent(void) {
+  String without = "{\"status\":0}";
+  String null_value = "{\"status\":0,\"features\":null}";
+  String not_an_array = "{\"status\":0,\"features\":\"canary\"}";
+  String invalid = "invalid json";
+
+  TEST_ASSERT_FALSE(parseResponse_apiDisplay(without).features_present);
+  TEST_ASSERT_FALSE(parseResponse_apiDisplay(null_value).features_present);
+  TEST_ASSERT_FALSE(parseResponse_apiDisplay(not_an_array).features_present);
+  TEST_ASSERT_FALSE(parseResponse_apiDisplay(invalid).features_present);
+}
+
 void setUp(void) {
   // set stuff up here
 }
@@ -99,6 +129,9 @@ void process() {
   RUN_TEST(test_parseResponse_apiDisplay_missing_fields);
   RUN_TEST(test_parseResponse_apiDisplay_reads_power_good_timeout);
   RUN_TEST(test_parseResponse_apiDisplay_power_good_timeout_defaults_to_zero);
+  RUN_TEST(test_parseResponse_apiDisplay_reads_features);
+  RUN_TEST(test_parseResponse_apiDisplay_reads_empty_features);
+  RUN_TEST(test_parseResponse_apiDisplay_features_absent);
   UNITY_END();
 }
 
