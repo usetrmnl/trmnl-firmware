@@ -380,6 +380,15 @@ uint16_t display_height() { return bbep.height(); }
  */
 uint16_t display_width() { return bbep.width(); }
 
+#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
+// A BMP can't be the framebuffer itself on a bigger panel (reTerminal E1004): bb_epaper would read past its end
+static bool bmp_is_smaller_than_panel(const uint8_t *bmp) {
+  const int width = bmp[18] | (bmp[19] << 8);
+  const int height = bmp[22] | (bmp[23] << 8);
+  return width <= bbep.width() && height <= bbep.height() && (width < bbep.width() || height < bbep.height());
+}
+#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
+
 // Draws a PNG, JPEG, Group5 or BMP image into the panel driver and picks the refresh mode it needs;
 // false when there was no memory to draw it
 static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, bool *pAlloc) {
@@ -438,6 +447,18 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       display_draw_battery_icon(bbep.width() - DISPLAY_BATTERY_ICON_W - DISPLAY_BATTERY_ICON_MARGIN,
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
+#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
+    } else if (bmp_is_smaller_than_panel(image_buffer)) {
+      bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+      if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+        Log_error("Error allocating bb_epaper frame buffer");
+        return false;
+      }
+      bAlloc = true;
+      bbep.fillScreen(BBEP_WHITE);
+      const bool bReversed = bmpIsPaletteReversed(image_buffer); // palette may be [white, black]
+      bbep.loadBMP(image_buffer, 0, 0, bReversed ? BBEP_BLACK : BBEP_WHITE, bReversed ? BBEP_WHITE : BBEP_BLACK);
+#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
     } else {
          // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
       const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);
