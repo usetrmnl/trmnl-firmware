@@ -92,6 +92,10 @@ static void display_apply_light_sleep(uint8_t enabled) {
 
 // Sends the framebuffer to the panel. In 1-bit mode it holds an image_width x image_height image, at most the
 // panel's size. False when there was no memory to convert it.
+//
+// Panels with a controller for each half of the screen (reTerminal E1004): bb_epaper's 1-bit write sends whole rows
+// to one controller, its 4-bit write sends each controller its half. So a 1-bit image is expanded to 4 bits per pixel,
+// in the top left corner of a white screen.
 static bool write_plane(int plane, int refresh_mode, int image_width, int image_height) {
   // As in display_update_epaper(): without a fast mode, bb_epaper would skip the init sequence
   if (refresh_mode == REFRESH_FAST && !bbep.hasFastRefresh()) refresh_mode = REFRESH_FULL;
@@ -100,9 +104,6 @@ static bool write_plane(int plane, int refresh_mode, int image_width, int image_
     bbep.writePlane(plane, false, refresh_mode);
     return true;
   }
-  // Panels with a controller for each half of the screen (reTerminal E1004): bb_epaper's 1-bit write sends whole rows
-  // to one controller, its 4-bit write sends each controller its half. So expand the image to 4 bits per pixel, in the
-  // top left corner of a white screen.
   static const uint8_t two_pixels[4] = {0x00, 0x01, 0x10, 0x11}; // a pixel per nibble, 0 = black, 1 = white
   bbep.setMemoryMode(BBEP_MODE_NATIVE);
   bool allocated = bbep.allocBuffer(false) == BBEP_SUCCESS;
