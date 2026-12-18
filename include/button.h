@@ -5,7 +5,7 @@ constexpr const char *ButtonPressResultNames[] = {"LongPress", "DoubleClick", "S
 static_assert(sizeof(ButtonPressResultNames) / sizeof(ButtonPressResultNames[0]) == NoAction + 1,
               "one name per ButtonPressResult, in enum order");
 
-// hold_dialog: while a press is held, show a menu whose arrow moves to what releasing it now does
+// hold_dialog: while a press is held, show a menu whose rail fills to what releasing it now does
 // (boards with the OG's panel)
 ButtonPressResult read_button_presses(bool hold_dialog = false);
 

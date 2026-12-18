@@ -743,20 +743,21 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 
 #ifdef BB_EPAPER
 // Two concentric borders: 1 px, a 2 px gap, 2 px
-#define HOLD_BOX_OUTER    1
-#define HOLD_BOX_GAP      2
-#define HOLD_BOX_INNER    2
-#define HOLD_BOX_BORDER   (HOLD_BOX_OUTER + HOLD_BOX_GAP + HOLD_BOX_INNER)
-#define HOLD_BOX_MARGIN   8  // white round the box, so it shows on any image
-#define HOLD_BOX_PADDING  32 // from the border to what's inside
-#define HOLD_BAR_W        240
-#define HOLD_BAR_H        28
-#define HOLD_BAR_BORDER   3
-#define HOLD_BAR_GAP      24 // from the items to the bar, and from the bar to the text below it
-#define HOLD_ITEM_LEADING 20 // between two items
-#define HOLD_ARROW_W      14
-#define HOLD_ARROW_H      18
-#define HOLD_ITEM_X       30 // from the arrow's left edge to the item's text
+#define HOLD_BOX_OUTER   1
+#define HOLD_BOX_GAP     2
+#define HOLD_BOX_INNER   2
+#define HOLD_BOX_BORDER  (HOLD_BOX_OUTER + HOLD_BOX_GAP + HOLD_BOX_INNER)
+#define HOLD_BOX_MARGIN  8  // white round the box, so it shows on any image
+#define HOLD_BOX_PADDING 32 // from the border to what's inside
+// A rail down the left side: a stop for each item, joined by tubes
+#define HOLD_STOP_SIZE   26 // diameter
+#define HOLD_STOP_BORDER 3
+#define HOLD_TUBE_W      12
+#define HOLD_TUBE_H      40 // between two stops: divisible by the steps it fills in (4 and 10)
+#define HOLD_TUBE_BORDER 2
+#define HOLD_ITEM_STEP   (HOLD_STOP_SIZE + HOLD_TUBE_H)
+#define HOLD_ITEM_X      (HOLD_STOP_SIZE + 16) // from the rail's left edge to the item's text
+#define HOLD_HELP_GAP    24                    // from the rail to the text below it
 
 static bool hold_box_active = false;
 
@@ -817,36 +818,23 @@ static bool begin_hold_box(void) {
   return true;
 }
 
-// The arrow beside the current item, pointing right
-static void draw_hold_arrow(int x, int center_y) {
-  for (int row = 0; row < HOLD_ARROW_H; row++) {
-    const int from_edge = min(row, HOLD_ARROW_H - 1 - row) + 1;
-    bbep.fillRect(x, center_y - HOLD_ARROW_H / 2 + row, HOLD_ARROW_W * from_edge * 2 / HOLD_ARROW_H, 1, BBEP_BLACK);
-  }
+// The rail's stop for an item, black once the item is reached
+static void draw_hold_stop(int x, int y, bool reached) {
+  display_fill_pill(x, y, HOLD_STOP_SIZE, HOLD_STOP_SIZE, BBEP_BLACK);
+  if (reached) return;
+  const int inside = HOLD_STOP_SIZE - 2 * HOLD_STOP_BORDER;
+  display_fill_pill(x + HOLD_STOP_BORDER, y + HOLD_STOP_BORDER, inside, inside, BBEP_WHITE);
 }
 
-// A pill with text in it, step/steps of its inside filled from the left. The text is white on the filled part.
-static void draw_hold_bar(int x, int y, int step, int steps, const char *text) {
-  display_fill_pill(x, y, HOLD_BAR_W, HOLD_BAR_H, BBEP_BLACK);
-  const int ix = x + HOLD_BAR_BORDER, iy = y + HOLD_BAR_BORDER;
-  const int iw = HOLD_BAR_W - 2 * HOLD_BAR_BORDER, ih = HOLD_BAR_H - 2 * HOLD_BAR_BORDER;
-  display_fill_pill(ix, iy, iw, ih, BBEP_WHITE);
-
-  BB_RECT r;
-  bbep.setCursor(0, 0);
-  bbep.getStringBox(text, &r);
-  // Centered by its ascent, so a descender doesn't move the line
-  bbep.drawString(text, x + (HOLD_BAR_W - r.w) / 2, y + (HOLD_BAR_H - r.y) / 2);
-
-  // Fill by inverting the 1-bit image buffer
-  uint8_t *buffer = (uint8_t *)bbep.getBuffer();
-  const int stride = (bbep.width() + 7) / 8;
-  const int filled = ix + iw * step / steps;
-  for (int row = 0; row < ih; row++) {
-    const int inset = display_pill_inset(ih, row);
-    const int right = min(filled, ix + iw - inset);
-    for (int px = ix + inset; px < right; px++)
-      buffer[(iy + row) * stride + px / 8] ^= 0x80 >> (px & 7);
+// The rail's tube below the stop at (x, stop_y), step/steps of it filled from the top. It runs on behind both stops, so
+// draw those after it.
+static void draw_hold_tube(int x, int stop_y, int step, int steps) {
+  const int left = x + (HOLD_STOP_SIZE - HOLD_TUBE_W) / 2;
+  bbep.fillRect(left, stop_y + HOLD_STOP_SIZE / 2, HOLD_TUBE_W, HOLD_ITEM_STEP, BBEP_BLACK);
+  const int filled_to = stop_y + HOLD_STOP_SIZE + HOLD_TUBE_H * step / steps;
+  const int end = stop_y + HOLD_ITEM_STEP + HOLD_STOP_SIZE / 2;
+  if (step < steps) {
+    bbep.fillRect(left + HOLD_TUBE_BORDER, filled_to, HOLD_TUBE_W - 2 * HOLD_TUBE_BORDER, end - filled_to, BBEP_WHITE);
   }
 }
 #endif
@@ -860,26 +848,23 @@ void display_show_button_hold(int item, int step, int steps) {
 #ifdef BB_EPAPER
   const char *const items[] = {"Special function", "Settings", "Reset"};
   const int item_count = sizeof(items) / sizeof(items[0]);
-  const char release[] = "Release to select";
-  const bool resetting = item == item_count - 1; // it's chosen without a release
+  const char help[] = "Hold for next, release to select";
+  const char resetting[] = "Resetting..."; // the font has no ellipsis
 
   const bool first = !hold_box_active;
   if (!begin_hold_box()) return;
   use_message_font();
 
   // getStringBox() measures from the cursor (the baseline): rect.y - cursor y is the top's offset
-  BB_RECT r, release_r;
+  BB_RECT item_r, help_r;
   bbep.setCursor(0, 0);
-  bbep.getStringBox(items[0], &r); // has both an ascender and a descender
-  bbep.getStringBox(release, &release_r);
-  const int ascent = -r.y;
-  const int item_step = r.h + HOLD_ITEM_LEADING;
+  bbep.getStringBox(items[0], &item_r);
+  bbep.getStringBox(help, &help_r);
 
-  // Nothing moves or changes size from one step to the next but the arrow and the bar
-  const int items_h = (item_count - 1) * item_step + r.h;
+  const int rail_h = (item_count - 1) * HOLD_ITEM_STEP + HOLD_STOP_SIZE;
   const int inset = HOLD_BOX_BORDER + HOLD_BOX_PADDING;
-  const int w = HOLD_BAR_W + 2 * inset;
-  const int h = items_h + HOLD_BAR_GAP + HOLD_BAR_H + HOLD_BAR_GAP + release_r.h + 2 * inset;
+  const int w = help_r.w + 2 * inset;
+  const int h = rail_h + HOLD_HELP_GAP + help_r.h + 2 * inset;
   const int y = (bbep.height() - h) / 2;
 
   // writeRegion() works in whole bytes: keep the window's x and w multiples of 8
@@ -895,18 +880,25 @@ void display_show_button_hold(int item, int step, int steps) {
     const int e = edges[i];
     bbep.fillRect(x + e, y + e, w - 2 * e, h - 2 * e, i % 2 ? BBEP_WHITE : BBEP_BLACK);
   }
-  const int left = x + inset;
+  // From one step to the next, white only ever turns black: the rail fills and text is added, nothing is erased
+  const int left = x + inset, top = y + inset;
+  for (int i = 0; i < item_count - 1; i++) {
+    const bool passed = i < item, current = i == item;
+    draw_hold_tube(left, top + i * HOLD_ITEM_STEP, passed ? 1 : (current ? step : 0), passed ? 1 : steps);
+  }
   for (int i = 0; i < item_count; i++) {
-    const int baseline = y + inset + ascent + i * item_step;
-    if (i == item) draw_hold_arrow(left, baseline - ascent / 2);
+    const int stop_y = top + i * HOLD_ITEM_STEP;
+    const int baseline = stop_y + (HOLD_STOP_SIZE - item_r.y) / 2; // centered by its ascent
+    draw_hold_stop(left, stop_y, i <= item);
     bbep.drawString(items[i], left + HOLD_ITEM_X, baseline);
+    if (i == item && i == item_count - 1) { // the reset, which doesn't wait for a release
+      BB_RECT r;
+      bbep.setCursor(0, 0);
+      bbep.getStringBox(resetting, &r);
+      bbep.drawString(resetting, x + w - inset - r.w, baseline);
+    }
   }
-  const int bar_y = y + inset + items_h + HOLD_BAR_GAP;
-  draw_hold_bar(left, bar_y, step, steps,
-                resetting ? "Resetting..." : "Hold for next item..."); // the font has no ellipsis
-  if (!resetting) {
-    bbep.drawString(release, x + (w - release_r.w) / 2, bar_y + HOLD_BAR_H + HOLD_BAR_GAP - release_r.y);
-  }
+  bbep.drawString(help, left, top + rail_h + HOLD_HELP_GAP - help_r.y);
 
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
   // The first box goes over any image, grayscale included, so every pixel of it is driven. After that

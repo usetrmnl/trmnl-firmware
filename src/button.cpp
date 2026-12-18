@@ -12,7 +12,7 @@
 
 #include "trmnl_log.h"
 
-// Draws the hold menu for a press held this long: the arrow is at what releasing it now does, and the bar fills one
+// Draws the hold menu for a press held this long: its rail has reached what releasing it now does, and fills one
 // step per BUTTON_HOLD_PROGRESS_STEP on the way to the next item
 static void show_button_hold(unsigned long held) {
   if (held >= BUTTON_SOFT_RESET_TIME) {
