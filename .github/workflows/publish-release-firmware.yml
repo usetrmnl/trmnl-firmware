@@ -35,12 +35,10 @@ on:
         description: "Build TRMNL_X"
         type: boolean
         default: true
-      # Off by default until env:trmnl_frame drops its dev flags and core has a
-      # trmnl_frame FlashModel (the admin API rejects unknown models)
       build_trmnl_frame:
         description: "Build trmnl_frame (Frame)"
         type: boolean
-        default: false
+        default: true
       build_TRMNL_7inch5_OG_DIY_Kit:
         description: "Build TRMNL_7inch5_OG_DIY_Kit (BYOD)"
         type: boolean
