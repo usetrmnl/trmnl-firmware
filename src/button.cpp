@@ -7,60 +7,27 @@
 #include <board_config.h>
 #include <config.h>
 #include <globals.h>
-#include <message_screens.h>
+#include <hold_menu.h>
 #include <misc/buzzer.h>
 
 #include "trmnl_log.h"
 
-// What the hold menu shows: the item its rail has reached, and how much of the tube to the next one is filled
-struct HoldMenuState {
-  int item, step, steps;
-  bool operator!=(const HoldMenuState &other) const { return item != other.item || step != other.step; }
-};
-
-// The menu for a press held this long. The rail rests on an item for BUTTON_HOLD_DWELL_TIME, then fills one step per
-// BUTTON_HOLD_PROGRESS_STEP, the last of them as the next item is reached.
-static HoldMenuState hold_menu_state(unsigned long held) {
-  if (held >= BUTTON_SOFT_RESET_TIME) return {2, 0, 1};
-  const bool settings = held >= BUTTON_HOLD_TIME;
-  const unsigned long fill_from = (settings ? BUTTON_HOLD_TIME : BUTTON_MEDIUM_HOLD_TIME) + BUTTON_HOLD_DWELL_TIME;
-  const unsigned long to = settings ? BUTTON_SOFT_RESET_TIME : BUTTON_HOLD_TIME;
-  const int step = held < fill_from ? 0 : (held - fill_from) / BUTTON_HOLD_PROGRESS_STEP + 1;
-  return {settings ? 1 : 0, step, (int)((to - fill_from) / BUTTON_HOLD_PROGRESS_STEP) + 1};
-}
-
-static void show_button_hold(const HoldMenuState &state) {
-  display_show_button_hold(state.item, state.step, state.steps);
-}
-
 // hold_dialog: from BUTTON_MEDIUM_HOLD_TIME into the press, show a menu of what releasing the button does. No earlier:
 // drawing the first one takes a while, and a release meanwhile is only noticed (and timed) after it.
 static unsigned long wait_for_button_release(unsigned long start_time, bool hold_dialog) {
-  HoldMenuState shown = {-1, 0, 1};
   unsigned long held = millis() - start_time;
   pinMode(pDevice->interrupt_pin, INPUT);
   while (digitalRead(pDevice->interrupt_pin) == LOW && held < BUTTON_SOFT_RESET_TIME) {
-    // Each refresh runs on while the button is read: the next waits for it (and may skip steps)
-    if (hold_dialog && held >= BUTTON_MEDIUM_HOLD_TIME) {
-      const HoldMenuState state = hold_menu_state(held);
-      if (state != shown && !display_button_hold_busy()) {
-        shown = state;
-        show_button_hold(state);
-      }
-    }
+    if (hold_dialog) hold_menu_update(held);
     delay(10);
     held = millis() - start_time;
   }
-  // What the press does is settled here: the refresh waited for below doesn't count as holding
+  // What the press does is settled here: the refreshes waited for below don't count as holding
   if (held >= BUTTON_SOFT_RESET_TIME) {
-    if (hold_dialog) {
-      while (display_button_hold_busy())
-        delay(10);
-      show_button_hold(hold_menu_state(held));
-    }
+    if (hold_dialog) hold_menu_update(held);
     buzzer().beepPattern(3, 100, 100);
   }
-  display_end_button_hold(); // waits for a refresh still running; a no-op if nothing was drawn
+  hold_menu_end(); // a no-op if nothing was drawn
   return held;
 }
 
