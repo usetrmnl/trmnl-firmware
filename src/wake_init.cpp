@@ -95,11 +95,26 @@ WakeContext readWakeContext(void) {
   return WakeContext{wakeup_reason, gpio_wakeup, should_show_error_now};
 }
 
+// A boot that follows a crash or a brownout runs with the server's feature flags off (FeatureFlags::load).
+static bool lastBootCrashed(void) {
+  switch (esp_reset_reason()) {
+  case ESP_RST_PANIC:
+  case ESP_RST_INT_WDT:
+  case ESP_RST_TASK_WDT:
+  case ESP_RST_WDT:
+  case ESP_RST_BROWNOUT:
+    return true;
+  default:
+    return false;
+  }
+}
+
 void openPreferences(void) {
   Log_info("preferences start");
   bool res = preferences.begin("data", false);
   if (res) {
     Log_info("preferences init success (%d free entries)", preferences.freeEntries());
+    featureFlags.load(lastBootCrashed());
   } else {
     Log_fatal("preferences init failed");
     ESP.restart();

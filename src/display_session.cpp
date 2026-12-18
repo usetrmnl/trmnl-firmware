@@ -73,6 +73,8 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
     }
   }
 
+  if (apiResponse.features_present) featureFlags.apply(apiResponse.features);
+
   if (special_function == SF_NONE) {
     uint64_t request_status = apiResponse.status;
     Log.info("%s [%d]: status: %d\r\n", __FILE__, __LINE__, request_status);

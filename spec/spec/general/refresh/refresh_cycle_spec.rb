@@ -65,6 +65,40 @@ General.describe "Refresh cycle" do
       end
     end
 
+    # The "features" of an answer are the feature flags the server turns on (FeatureFlags,
+    # lib/trmnl/include/feature_flags.h): handleApiDisplayResponse saves the ones this firmware has
+    # by name, and createApiHeaders reports the flags in force in the Diagnostics header.
+    it "saves the feature flags of an answer and reports them from the next wake on", :smoke do
+      dev.mock.display = { image: "default", refresh_rate: 300, features: %w[canary not_a_flag] }
+      dev.boot do |s|
+        first = dev.mock.wait_for_request("/api/display", timeout: 90)
+        expect(first.headers["Diagnostics"].to_s).not_to include("features=")
+        s.wait_for_deep_sleep
+        expect(s.preferences["features"]).to eq("canary")
+        req = dev.mock.next_request("/api/display", timeout: 90) { s.wake }
+        expect(req.headers["Diagnostics"]).to include('features="canary"')
+        s.wait_for_deep_sleep
+      end
+    end
+
+    # An answer without "features" (a server that knows nothing of them) leaves the saved flags
+    # alone; an empty list turns them off.
+    it "keeps its feature flags until an answer lists others" do
+      dev.mock.display = { image: "default", refresh_rate: 300, features: %w[canary] }
+      dev.boot do |s|
+        s.wait_for_deep_sleep
+        dev.mock.display = { image: "default", refresh_rate: 300 }
+        dev.mock.next_request("/api/display", timeout: 90) { s.wake }
+        s.wait_for_deep_sleep
+        expect(s.preferences["features"]).to eq("canary")
+        dev.mock.display = { image: "default", refresh_rate: 300, features: [] }
+        req = dev.mock.next_request("/api/display", timeout: 90) { s.wake }
+        expect(req.headers["Diagnostics"]).to include('features="canary"')
+        s.wait_for_deep_sleep
+        expect(s.preferences).not_to have_key("features")
+      end
+    end
+
     it "wakes and refreshes on a button press", :smoke,
        needs: :button do
       dev.boot_asleep do |s|
