@@ -105,13 +105,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   if (writePlane) {
     bbep.writePlane(plane, false, refreshMode);
   }
-//  if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
-//    Log_info("Color EPD, must use full refresh mode");
-//    refreshMode = REFRESH_FULL;
-//    if (bbep.capabilities() & BBEP_7COLOR) {
-//      wait = true;
-//    }
-  /*  } else */ if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
+  if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
     refreshMode = REFRESH_FAST;
     Log_info("Can't do partial refresh, no previous image");
   } else if (refreshMode == REFRESH_PARTIAL) {
