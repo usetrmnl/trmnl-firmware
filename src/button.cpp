@@ -12,8 +12,6 @@
 
 #include "trmnl_log.h"
 
-// hold_dialog: from BUTTON_MEDIUM_HOLD_TIME into the press, show a menu of what releasing the button does. No earlier:
-// drawing the first one takes a while, and a release meanwhile is only noticed (and timed) after it.
 static unsigned long wait_for_button_release(unsigned long start_time, bool hold_dialog) {
   unsigned long held = millis() - start_time;
   pinMode(pDevice->interrupt_pin, INPUT);
@@ -22,12 +20,12 @@ static unsigned long wait_for_button_release(unsigned long start_time, bool hold
     delay(10);
     held = millis() - start_time;
   }
-  // What the press does is settled here: the refreshes waited for below don't count as holding
+  // held is final here: waiting for refreshes below doesn't count
   if (held >= BUTTON_SOFT_RESET_TIME) {
     if (hold_dialog) hold_menu_update(held);
     buzzer().beepPattern(3, 100, 100);
   }
-  hold_menu_end(); // a no-op if nothing was drawn
+  hold_menu_end();
   return held;
 }
 
