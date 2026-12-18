@@ -14,6 +14,10 @@
 #include <wifi_session.h>
 void frameInit(void);
 
+#ifdef BOARD_TRMNL_FRAME
+#include <draw_watch.h>
+#endif
+
 #ifdef BOARD_TRMNL_X
 #include <WifiCaptive.h>
 #include <panel_power_check.h>
@@ -47,6 +51,9 @@ void bl_init(void) {
   initPeripherals();
   WakeContext wake = readWakeContext();
   openPreferences();
+#ifdef BOARD_TRMNL_FRAME
+  drawWatchCheck();
+#endif
   startBoardHardware(wake, init_time);
   if (wake.reason != ESP_SLEEP_WAKEUP_TIMER) showWakeLogo();
   logVersions();
