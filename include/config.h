@@ -130,7 +130,8 @@
 #define BUTTON_MEDIUM_HOLD_TIME            1000
 #define BUTTON_SOFT_RESET_TIME             15000
 #define BUTTON_DOUBLE_CLICK_WINDOW         800
-#define BUTTON_HOLD_PROGRESS_STEP          1000 // the hold menu's rail fills one step per this
+#define BUTTON_HOLD_DWELL_TIME             2000 // the hold menu's rail rests on an item for this long
+#define BUTTON_HOLD_PROGRESS_STEP          1000 // then fills one step per this, up to the next item
 
 #define API_BASE_URL                       "https://trmnl.app"
 

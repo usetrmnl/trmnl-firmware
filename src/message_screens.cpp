@@ -753,7 +753,7 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 #define HOLD_STOP_SIZE   26 // diameter
 #define HOLD_STOP_BORDER 3
 #define HOLD_TUBE_W      12
-#define HOLD_TUBE_H      40 // between two stops: divisible by the steps it fills in (4 and 10)
+#define HOLD_TUBE_H      45 // between two stops: divisible by the steps it fills in (3 and 9)
 #define HOLD_TUBE_BORDER 2
 #define HOLD_ITEM_STEP   (HOLD_STOP_SIZE + HOLD_TUBE_H)
 #define HOLD_ITEM_X      (HOLD_STOP_SIZE + 16) // from the rail's left edge to the item's text
@@ -815,6 +815,7 @@ static bool begin_hold_box(void) {
   display_prepare_message();
   start_hold_panel();
   hold_box_active = true;
+  DisplayedImage::cover(); // so the image under the box is redrawn even if the server sends the same one
   return true;
 }
 
