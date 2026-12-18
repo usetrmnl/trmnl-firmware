@@ -28,7 +28,8 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
         .special_function = SF_NONE,
         .action = "",
         .verbose_logging = "",
-        .keep_wifi_on = false};
+        .keep_wifi_on = false,
+        .refresh_rate_ms = 0};
   }
   String special_function_str = doc["special_function"];
   // Convert the temperature profile ("default", "a", "b", "c")
@@ -60,5 +61,6 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .action = doc["action"] | "",
       .verbose_logging = doc["verbose_logging"] | "",
       .power_good_timeout = doc["power_good_timeout"] | 0u,
-      .keep_wifi_on = doc["keep_wifi_on"] | false};
+      .keep_wifi_on = doc["keep_wifi_on"] | false,
+      .refresh_rate_ms = doc["refresh_rate_ms"] | 0u};
 }
