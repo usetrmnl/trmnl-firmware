@@ -111,7 +111,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
 //    if (bbep.capabilities() & BBEP_7COLOR) {
 //      wait = true;
 //    }
-/*  } else */ if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
+  /*  } else */ if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
     refreshMode = REFRESH_FAST;
     Log_info("Can't do partial refresh, no previous image");
   } else if (refreshMode == REFRESH_PARTIAL) {
@@ -457,7 +457,7 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
 #ifdef BB_EPAPER
     iRefreshMode = REFRESH_PARTIAL;
     if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
-        iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
+      iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
     }
     bbep.writePlane(PLANE_0, false, iRefreshMode); // send image data to the EPD (converting it if needed to 4/6-clr)
 #endif // BB_EPAPER

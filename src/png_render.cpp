@@ -677,9 +677,9 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
 #ifdef BOARD_TRMNL_4CLR
       int iRefreshMode = REFRESH_FULL;
       if (png->getBpp() == 1) {
-          Log_info("Selecting fast refresh for 1-bpp image");
-          iRefreshMode = REFRESH_FAST; // we can do 1-bpp faster
-          bbep.sendInit(REFRESH_FAST); // needed for this type of panel
+        Log_info("Selecting fast refresh for 1-bpp image");
+        iRefreshMode = REFRESH_FAST; // we can do 1-bpp faster
+        bbep.sendInit(REFRESH_FAST); // needed for this type of panel
       }
       Log_info("%s [%d]: decoding for BWYR EPD\r\n", __FILE__, __LINE__);
       png->openRAM((uint8_t *)pPNG, iDataSize, png_draw_4clr);
