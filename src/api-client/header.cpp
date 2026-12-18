@@ -18,6 +18,13 @@
 
 #include "logging_parcers.h"
 
+// Adds members to a Diagnostics dictionary.
+static void addDiagnostics(String &dictionary, const String &members) {
+  if (members.length() == 0) return;
+  if (dictionary.length() > 0) dictionary += ", ";
+  dictionary += members;
+}
+
 #define RESET_REASON_CASE(reason)                                                                                      \
   case reason:                                                                                                         \
     return #reason;
@@ -106,12 +113,12 @@ ApiDisplayInputs createApiHeaders() {
   inputs.gaugeHealth = battery().readGaugeHealth();
   inputs.gaugeCapacityRemain = battery().readGaugeCapacityRemain();
   inputs.gaugeCapacityFull = battery().readGaugeCapacityFull();
-  String touch_diagnostics = iqs323_task_read_diagnostics();
-  if (touch_diagnostics.length() > 0) {
-    if (inputs.diagnostics.length() > 0) inputs.diagnostics += ", ";
-    inputs.diagnostics += touch_diagnostics;
-  }
+  addDiagnostics(inputs.diagnostics, iqs323_task_read_diagnostics());
 #endif // BOARD_TRMNL_X
+
+  // The feature flags in force, so the server can tell which devices a flag has reached.
+  String features = featureFlags.names();
+  if (features.length() > 0) addDiagnostics(inputs.diagnostics, "features=\"" + features + "\"");
 
   return inputs;
 }

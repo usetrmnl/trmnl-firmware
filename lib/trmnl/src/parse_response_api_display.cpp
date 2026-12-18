@@ -1,5 +1,6 @@
 
 #include <ArduinoJson.h>
+#include <feature_flags.h>
 #include <special_function.h>
 #include <trmnl_log.h>
 
@@ -39,6 +40,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
   else if (tp == "b")
     u32TP = 2;
 //     else if (tp == "c") u32TP = 3;
+  JsonArrayConst features = doc["features"].as<JsonArrayConst>();
 
   return ApiDisplayResponse{
       .outcome = ApiDisplayOutcome::Ok,
@@ -58,5 +60,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .special_function = parseSpecialFunction(special_function_str),
       .action = doc["action"] | "",
       .verbose_logging = doc["verbose_logging"] | "",
-      .power_good_timeout = doc["power_good_timeout"] | 0u};
+      .power_good_timeout = doc["power_good_timeout"] | 0u,
+      .features_present = !features.isNull(),
+      .features = parseFeatureFlags(features)};
 }
