@@ -139,18 +139,7 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
 #endif // !FRAME
 }
 
-#ifndef BOARD_TRMNL_FRAME
-// Panels with a controller for each half of the screen (reTerminal E1004) need a full-color framebuffer:
-// bb_epaper doesn't split a 1-bit one between the controllers
-static bool panel_needs_color_buffer(void) { return bbep.capabilities() & BBEP_SPLIT_BUFFER; }
-
-static void use_black_and_white_memory_mode(void) {
-  // 1-bit mode saves memory
-  bbep.setMemoryMode(panel_needs_color_buffer() ? BBEP_MODE_NATIVE : BBEP_MODE_1BPP);
-}
-#endif // !BOARD_TRMNL_FRAME
-
-// Message screens are black and white
+// Message screens are 1-bit
 void display_prepare_message(void) {
 #ifdef BOARD_TRMNL_FRAME
   // The Frame keeps its 4-bit virtual surface (display_init) and draws messages into it
@@ -162,7 +151,7 @@ void display_prepare_message(void) {
   }
 #else
   display_select_one_bit_panel(true);
-  use_black_and_white_memory_mode();
+  bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
   // Always a buffer of its own: after a BMP, getBuffer() still points into the freed HTTP body
   // (draw_image's setBuffer)
   bbep.allocBuffer(false);
@@ -427,7 +416,7 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       BB_BITMAP *pBBB = (BB_BITMAP *)image_buffer;
 #ifdef BB_EPAPER
 #ifndef BOARD_TRMNL_FRAME
-      use_black_and_white_memory_mode();
+      bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
 #endif // !BOARD_TRMNL_FRAME
       if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
         Log_info("Error allocating bb_epaper frame buffer");
@@ -449,18 +438,6 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       display_draw_battery_icon(bbep.width() - DISPLAY_BATTERY_ICON_W - DISPLAY_BATTERY_ICON_MARGIN,
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
-#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
-    } else if (panel_needs_color_buffer()) {
-      use_black_and_white_memory_mode();
-      if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
-        Log_error("Error allocating bb_epaper frame buffer");
-        return false;
-      }
-      bAlloc = true;
-      bbep.fillScreen(BBEP_WHITE); // the BMP is smaller than the panel
-      const bool bReversed = bmpIsPaletteReversed(image_buffer); // palette may be [white, black]
-      bbep.loadBMP(image_buffer, 0, 0, bReversed ? BBEP_BLACK : BBEP_WHITE, bReversed ? BBEP_WHITE : BBEP_BLACK);
-#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
     } else {
          // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
       const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);

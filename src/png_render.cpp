@@ -635,8 +635,7 @@ int png_to_epd(const uint8_t *pPNG, int iDataSize, bool bPrevious) {
       // Prepare target memory window (entire display)
 #ifdef BB_EPAPER
       if (bbep.capabilities() & BBEP_7COLOR) { // Spectra6 panels
-        // Without a fast mode (reTerminal E1004), bb_epaper would skip the init sequence
-        int iRefreshMode = (png->getBpp() == 1 && bbep.hasFastRefresh()) ? REFRESH_FAST : REFRESH_FULL;
+        int iRefreshMode = (png->getBpp() == 1) ? REFRESH_FAST : REFRESH_FULL;
         CreateSpectra6Pal(); // create a fast color matching palette
         if (bbep.allocBuffer() != BBEP_SUCCESS) {
           Log_error("%s [%d]: bbep.AllocBuffer failed!\n\r", __FILE__, __LINE__);
