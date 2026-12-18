@@ -521,6 +521,12 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
         // Seeed Sticky: fast refresh on this panel isn't working and full refresh = fast
     iRefreshMode = REFRESH_FULL;
   }
+#ifdef BOARD_SEEED_RETERMINAL_E1001
+  if (bbep.getPanelType() == EP75_800x480_GEN2 && (iRefreshMode == REFRESH_PARTIAL || iRefreshMode == REFRESH_FAST)) {
+    // Avoid weak single-pulse partial / incomplete fast init on E1001 Gen2 panels
+    iRefreshMode = REFRESH_FULL;
+  }
+#endif
   bool bWritePlane = bAlloc;
 #ifdef BOARD_TRMNL_FRAME
   bWritePlane &= (iRefreshMode != REFRESH_FULL);
