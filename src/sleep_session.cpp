@@ -10,6 +10,7 @@
 #include <filesystem.h>
 #include <globals.h>
 #include <misc/clock.h>
+#include <outage_policy.h>
 #include <pins.h>
 #include <refresh_interval.h>
 #include <sleep_duration.h>
@@ -41,7 +42,12 @@ RTC_DATA_ATTR static uint64_t next_timer_wake_rtc_us = 0;
 
 // The refresh interval, or (keep_timer) the time left on the last sleep's timer
 static uint64_t timerSleepUs([[maybe_unused]] bool keep_timer) {
-  uint64_t sleep_us = (uint64_t)refreshInterval.seconds() * SLEEP_uS_TO_S_FACTOR;
+#ifdef TRMNL_LOCAL_SERVER
+  const uint32_t seconds = refreshInterval.localSleepSeconds(ESP.getEfuseMac());
+#else
+  const uint32_t seconds = refreshInterval.seconds();
+#endif
+  uint64_t sleep_us = (uint64_t)seconds * SLEEP_uS_TO_S_FACTOR;
 #ifdef BOARD_TRMNL_X
   const uint64_t now = esp_rtc_get_time_us();
   if (keep_timer && next_timer_wake_rtc_us != 0) {
@@ -260,26 +266,29 @@ void config_gpio_for_lp() {
 #endif // BOARD_TRMNL_X
 } /* config_gpio_for_lp() */
 
-void wifiErrorDeepSleep(void) {
-  if (!preferences.isKey(PREFERENCES_CONNECT_WIFI_RETRY_COUNT)) {
-    preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
-  }
-
-  uint8_t retry_count = preferences.getInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT);
+void wifiErrorDeepSleep(bool errorAlreadyShown) {
+  // A local display has one outage streak, even if the failure moves from
+  // joining Wi-Fi to the API or the image transfer. Only a healthy request clears it.
+  const char *key = outage::localDisplay ? PREFERENCES_CONNECT_API_RETRY_COUNT : PREFERENCES_CONNECT_WIFI_RETRY_COUNT;
+  const int stored = preferences.getInt(key, 1);
+  const uint8_t retry_count = outage::localDisplay ? outage::attempt(stored) : static_cast<uint8_t>(stored);
 
   Log_info("WIFI connection failed! Retry count: %d \n", retry_count);
 
-  refreshInterval.applyWifiRetry(retry_count);
+  if (outage::localDisplay)
+    refreshInterval.applyLocalRetry(retry_count);
+  else
+    refreshInterval.applyWifiRetry(retry_count);
 
-  if (retry_count >= MAX_QUIET_SLOW_RETRIES) {
-    preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, 1);
+  const bool warn = outage::localDisplay ? outage::showWarning(retry_count) : retry_count >= MAX_QUIET_SLOW_RETRIES;
+  const int next = outage::localDisplay ? outage::advance(retry_count) : (warn ? 1 : retry_count + 1);
+  if (stored != next && !(outage::localDisplay && errorAlreadyShown)) preferences.putInt(key, next);
+  if (warn && !errorAlreadyShown) {
     showMessageWithLogo(WIFI_FAILED);
     display_sleep();
     goToSleep();
     return;
   }
-  retry_count++;
-  preferences.putInt(PREFERENCES_CONNECT_WIFI_RETRY_COUNT, retry_count);
 
   display_sleep();
   goToSleep();

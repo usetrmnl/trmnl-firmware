@@ -129,6 +129,65 @@ void test_default_fallback_is_five_minutes(void) {
   TEST_ASSERT_EQUAL_UINT32(SHORT_TERM_SLOW_RETRY_INTERVAL, refreshInterval.seconds());
 }
 
+void test_local_retry_ladder_and_jitter_are_bounded(void) {
+  MemoryPersistence persistence;
+  RefreshInterval interval(persistence);
+  interval.applyServerRate(90);
+  const uint32_t writes = persistence.writeCount;
+  const uint32_t expected[] = {300, 600, 1200, 1200, 1200, 1200};
+  for (uint8_t attempt = 1; attempt <= 6; ++attempt) {
+    const uint32_t base = expected[attempt - 1];
+    TEST_ASSERT_EQUAL_UINT32(base, interval.applyLocalRetry(attempt));
+    TEST_ASSERT_EQUAL_UINT32(base, interval.localSleepSeconds(0));
+    for (uint64_t device = 0; device < 128; ++device) {
+      const uint32_t sleep = interval.localSleepSeconds(device);
+      TEST_ASSERT_TRUE(sleep >= base - 30 && sleep <= base + 30 && sleep <= 1200);
+      if (attempt == 1) TEST_ASSERT_EQUAL_UINT32(300, sleep);
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(1200, interval.applyLocalRetry(UINT8_MAX));
+  TEST_ASSERT_EQUAL_UINT32(1170, interval.localSleepSeconds(30));
+  TEST_ASSERT_EQUAL_UINT32(1199, interval.localSleepSeconds(32));
+  TEST_ASSERT_EQUAL_UINT32(writes, persistence.writeCount);
+  TEST_ASSERT_EQUAL_UINT32(90, interval.seconds());
+  RefreshInterval nextWake(persistence);
+  TEST_ASSERT_EQUAL_UINT32(90, nextWake.localSleepSeconds(30));
+}
+
+void test_failed_images_never_replace_a_working_schedule(void) {
+  MemoryPersistence persistence;
+  RefreshInterval interval(persistence);
+  interval.applyServerRate(60);
+  const uint32_t writes = persistence.writeCount;
+  for (int failure = 0; failure < 512; ++failure) {
+    interval.stageServerRate(failure % 2 ? 10 : 120);
+    interval.finishLocalRequest(false);
+    interval.applyLocalRetry(6);
+    TEST_ASSERT_EQUAL_UINT32(60, interval.seconds());
+    TEST_ASSERT_EQUAL_UINT32(1200, interval.localSleepSeconds(0));
+  }
+  TEST_ASSERT_EQUAL_UINT32(writes, persistence.writeCount);
+  interval.stageServerRate(0);
+  interval.stageServerRate((1ULL << 32) + 1);
+  interval.finishLocalRequest(true);
+  TEST_ASSERT_EQUAL_UINT32(60, interval.localSleepSeconds(30));
+  interval.stageServerRate(900);
+  interval.finishLocalRequest(true);
+  TEST_ASSERT_EQUAL_UINT32(900, interval.localSleepSeconds(30));
+  TEST_ASSERT_EQUAL_UINT32(writes + 1, persistence.writeCount);
+}
+
+void test_local_fast_poll_and_server_schedule_never_get_jitter(void) {
+  MemoryPersistence persistence;
+  RefreshInterval interval(persistence);
+  interval.applyLocalRetry(4);
+  persistence.writeUint(RefreshInterval::STREAK_KEY, 60);
+  interval.applyFastPoll();
+  TEST_ASSERT_EQUAL_UINT32(900, interval.localSleepSeconds(30));
+  interval.applyServerRate(1800);
+  TEST_ASSERT_EQUAL_UINT32(1800, interval.localSleepSeconds(30));
+}
+
 void test_seconds_defaults(void) {
   MemoryPersistence persistence;
   RefreshInterval refreshInterval(persistence);
@@ -158,6 +217,9 @@ void process() {
   RUN_TEST(test_wifi_retry_backs_off_after_quiet_retries);
   RUN_TEST(test_default_fallback_is_five_minutes);
   RUN_TEST(test_seconds_defaults);
+  RUN_TEST(test_local_retry_ladder_and_jitter_are_bounded);
+  RUN_TEST(test_failed_images_never_replace_a_working_schedule);
+  RUN_TEST(test_local_fast_poll_and_server_schedule_never_get_jitter);
   UNITY_END();
 }
 
