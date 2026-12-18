@@ -1,5 +1,6 @@
 #include <JPEGDEC.h>
 #include <epd_driver.h>
+#include <image_draw.h>
 #include <jpeg_render.h>
 #include <new>
 #include <trmnl_log.h>
@@ -76,10 +77,12 @@ int jpeg_to_epd(const uint8_t *pJPEG, int iDataSize) {
 
   if (!jpg) {
     Log_error("%s [%d]: Not enough memory for the JPEG decoder instance", __FILE__, __LINE__);
-    return -1; // not a refresh mode, so nothing is refreshed
+    return IMAGE_DECODE_NO_MEMORY;
   }
   rc = jpg->openRAM((uint8_t *)pJPEG, iDataSize, jpeg_draw);
-  if (rc) {
+  if (!rc) {
+    rc = -1;
+  } else {
     if (jpg->getWidth() != bbep.width() || jpg->getHeight() != bbep.height()) {
       Log_error("JPEG image size doesn't match display size");
       rc = -1;
@@ -97,8 +100,10 @@ int jpeg_to_epd(const uint8_t *pJPEG, int iDataSize) {
       iPlane = 0;// 1; // Decode first plane
       Log_info("%s [%d]: Decoding plane 0\r\n", __FILE__, __LINE__);
       jpg->setUserPointer((void *)&iPlane);
-      jpg->decodeDither(pDither, 0);
-      jpg->close();
+      if (!pDither)
+        rc = IMAGE_DECODE_NO_MEMORY;
+      else if (!jpg->decodeDither(pDither, 0))
+        rc = -1;
             // Decode the second plane
 //            iPlane = 2;
 //            Log_info("%s [%d]: Decoding plane 1\r\n", __FILE__, __LINE__);
@@ -108,7 +113,7 @@ int jpeg_to_epd(const uint8_t *pJPEG, int iDataSize) {
 //            jpg->decodeDither(pDither, 0);
       free(pDither);
 #ifdef BB_EPAPER
-      rc = REFRESH_FULL;
+      if (rc >= 0) rc = REFRESH_FULL;
 #endif
     }
   }
