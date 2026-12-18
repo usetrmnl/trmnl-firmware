@@ -522,8 +522,7 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
     iRefreshMode = REFRESH_FULL;
   }
 #ifdef BOARD_SEEED_RETERMINAL_E1001
-  if (bbep.getPanelType() == EP75_800x480_GEN2 &&
-      (iRefreshMode == REFRESH_PARTIAL || iRefreshMode == REFRESH_FAST)) {
+  if (bbep.getPanelType() == EP75_800x480_GEN2 && (iRefreshMode == REFRESH_PARTIAL || iRefreshMode == REFRESH_FAST)) {
     // Avoid weak single-pulse partial / incomplete fast init on E1001 Gen2 panels
     iRefreshMode = REFRESH_FULL;
   }

@@ -73,7 +73,7 @@ void EnvironmentSensor::init(TRMNL_DEVICE *pDevice) {
     _readings.temperature = sht40Temp;
     _readings.humidity = sht40Hum;
     _readings.sensorType = SENSOR_TYPE_SHT40;
-    Log_info("Sensirion SHT40 found! Temp = %d.%dC, Hum = %d%%", _readings.temperature / 10, _readings.temperature % 10, _readings.humidity);
+    Log_info("SHT40 found! Temp = %d.%dC, Hum = %d%%", sht40Temp / 10, sht40Temp % 10, sht40Hum);
     return;
   }
 
