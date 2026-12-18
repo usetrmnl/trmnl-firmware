@@ -5,6 +5,9 @@
 #include <config.h>
 #include <device_id.h>
 #include <display.h>
+#ifdef BOARD_TRMNL_FRAME
+#include <draw_watch.h>
+#endif
 #include <epd_panel_rev.h>
 #include <globals.h>
 #ifdef BOARD_TRMNL_X
@@ -84,6 +87,9 @@ ApiDisplayInputs createApiHeaders() {
   inputs.prevWakeTime = iPrevWakeTime;
   inputs.resetReason = resetReasonName(esp_reset_reason());
   if (last_panel_power_on_ms) inputs.diagnostics = "panel_power_ms=" + String(last_panel_power_on_ms);
+#ifdef BOARD_TRMNL_FRAME
+  inputs.diagnostics = drawWatchDiagnostics();
+#endif
   inputs.usbStatus = power().usbStatus();
   inputs.chargingStatus = power().chargingStatus();
 

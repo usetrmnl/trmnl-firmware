@@ -21,6 +21,7 @@
 // #include "globals.h"
 #include "TCA9555.h"
 #include "comm.h"
+#include "draw_watch.h"
 #include "epd.h"
 #include "pindefine.h"
 #include "pmic.h"
@@ -1029,10 +1030,12 @@ unsigned char epdSetPower(void) {
 //
 void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
   Log_info("entering FrameUpdate");
+  drawWatchBegin(iRefreshMode != REFRESH_FULL);
   if (epdCheckDriverICStatus() == DONE) {
     epdInit();
     if (epdSetPower() == DONE) {
       epdWriteImage(pFramebuffer);
+      drawWatchPanelOn();
       epdDisplay(iRefreshMode);
       Log_info("Frame update complete.\n");
     }
@@ -1044,4 +1047,5 @@ void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
     // Please turn off VDDP, VDDN & VNCP when the EPD does not update the screen within 50 seconds.
     // delayms(50000); // Waiting for PMIC discharge to be 0V.//debug only
   powerSwitchDisable();
+  drawWatchEnd();
 } /* FrameUpdate() */
