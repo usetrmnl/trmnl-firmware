@@ -749,15 +749,16 @@ void display_show_msg(uint8_t *image_buffer, MSG message_type, String friendly_i
 #define HOLD_BOX_BORDER  (HOLD_BOX_OUTER + HOLD_BOX_GAP + HOLD_BOX_INNER)
 #define HOLD_BOX_MARGIN  8  // white round the box, so it shows on any image
 #define HOLD_BOX_PADDING 32 // from the border to what's inside
-// A rail down the left side: a stop for each item, joined by tubes
+// A rail across the top: a stop for each item, joined by tubes, with the item's name below it
 #define HOLD_STOP_SIZE   26 // diameter
 #define HOLD_STOP_BORDER 3
-#define HOLD_TUBE_W      12
-#define HOLD_TUBE_H      45 // between two stops: divisible by the steps it fills in (3 and 9)
+#define HOLD_TUBE_W      108 // between two stops: divisible by the steps it fills in (3 and 9)
+#define HOLD_TUBE_H      12
 #define HOLD_TUBE_BORDER 2
-#define HOLD_ITEM_STEP   (HOLD_STOP_SIZE + HOLD_TUBE_H)
-#define HOLD_ITEM_X      (HOLD_STOP_SIZE + 16) // from the rail's left edge to the item's text
-#define HOLD_HELP_GAP    24                    // from the rail to the text below it
+#define HOLD_ITEM_STEP   (HOLD_STOP_SIZE + HOLD_TUBE_W)
+#define HOLD_ITEM_GAP    14 // from the rail to the items' names
+#define HOLD_LINE_GAP    10 // from "Reset" to the text added below it
+#define HOLD_HELP_GAP    40 // from the items' names to the text at the bottom
 
 static bool hold_box_active = false;
 
@@ -827,16 +828,24 @@ static void draw_hold_stop(int x, int y, bool reached) {
   display_fill_pill(x + HOLD_STOP_BORDER, y + HOLD_STOP_BORDER, inside, inside, BBEP_WHITE);
 }
 
-// The rail's tube below the stop at (x, stop_y), step/steps of it filled from the top. It runs on behind both stops, so
-// draw those after it.
-static void draw_hold_tube(int x, int stop_y, int step, int steps) {
-  const int left = x + (HOLD_STOP_SIZE - HOLD_TUBE_W) / 2;
-  bbep.fillRect(left, stop_y + HOLD_STOP_SIZE / 2, HOLD_TUBE_W, HOLD_ITEM_STEP, BBEP_BLACK);
-  const int filled_to = stop_y + HOLD_STOP_SIZE + HOLD_TUBE_H * step / steps;
-  const int end = stop_y + HOLD_ITEM_STEP + HOLD_STOP_SIZE / 2;
+// The rail's tube after the stop at (stop_x, y), step/steps of it filled from the left. It runs on behind both stops,
+// so draw those after it.
+static void draw_hold_tube(int stop_x, int y, int step, int steps) {
+  const int top = y + (HOLD_STOP_SIZE - HOLD_TUBE_H) / 2;
+  bbep.fillRect(stop_x + HOLD_STOP_SIZE / 2, top, HOLD_ITEM_STEP, HOLD_TUBE_H, BBEP_BLACK);
+  const int filled_to = stop_x + HOLD_STOP_SIZE + HOLD_TUBE_W * step / steps;
+  const int end = stop_x + HOLD_ITEM_STEP + HOLD_STOP_SIZE / 2;
   if (step < steps) {
-    bbep.fillRect(left + HOLD_TUBE_BORDER, filled_to, HOLD_TUBE_W - 2 * HOLD_TUBE_BORDER, end - filled_to, BBEP_WHITE);
+    bbep.fillRect(filled_to, top + HOLD_TUBE_BORDER, end - filled_to, HOLD_TUBE_H - 2 * HOLD_TUBE_BORDER, BBEP_WHITE);
   }
+}
+
+// Text centered on center_x
+static void draw_hold_text(const char *text, int center_x, int baseline) {
+  BB_RECT r;
+  bbep.setCursor(0, 0);
+  bbep.getStringBox(text, &r);
+  bbep.drawString(text, center_x - r.w / 2, baseline);
 }
 #endif
 
@@ -862,10 +871,12 @@ void display_show_button_hold(int item, int step, int steps) {
   bbep.getStringBox(items[0], &item_r);
   bbep.getStringBox(help, &help_r);
 
-  const int rail_h = (item_count - 1) * HOLD_ITEM_STEP + HOLD_STOP_SIZE;
+  // The first item's name is the widest: leave room for half of it past both ends of the rail
+  const int rail_w = (item_count - 1) * HOLD_ITEM_STEP + HOLD_STOP_SIZE;
+  const int overhang = (item_r.w - HOLD_STOP_SIZE + 1) / 2;
   const int inset = HOLD_BOX_BORDER + HOLD_BOX_PADDING;
-  const int w = help_r.w + 2 * inset;
-  const int h = rail_h + HOLD_HELP_GAP + help_r.h + 2 * inset;
+  const int w = rail_w + 2 * overhang + 2 * inset;
+  const int h = HOLD_STOP_SIZE + HOLD_ITEM_GAP - item_r.y + HOLD_HELP_GAP + help_r.h + 2 * inset;
   const int y = (bbep.height() - h) / 2;
 
   // writeRegion() works in whole bytes: keep the window's x and w multiples of 8
@@ -882,24 +893,21 @@ void display_show_button_hold(int item, int step, int steps) {
     bbep.fillRect(x + e, y + e, w - 2 * e, h - 2 * e, i % 2 ? BBEP_WHITE : BBEP_BLACK);
   }
   // From one step to the next, white only ever turns black: the rail fills and text is added, nothing is erased
-  const int left = x + inset, top = y + inset;
+  const int left = x + inset + overhang, top = y + inset;
   for (int i = 0; i < item_count - 1; i++) {
     const bool passed = i < item, current = i == item;
-    draw_hold_tube(left, top + i * HOLD_ITEM_STEP, passed ? 1 : (current ? step : 0), passed ? 1 : steps);
+    draw_hold_tube(left + i * HOLD_ITEM_STEP, top, passed ? 1 : (current ? step : 0), passed ? 1 : steps);
   }
+  const int baseline = top + HOLD_STOP_SIZE + HOLD_ITEM_GAP - item_r.y;
   for (int i = 0; i < item_count; i++) {
-    const int stop_y = top + i * HOLD_ITEM_STEP;
-    const int baseline = stop_y + (HOLD_STOP_SIZE - item_r.y) / 2; // centered by its ascent
-    draw_hold_stop(left, stop_y, i <= item);
-    bbep.drawString(items[i], left + HOLD_ITEM_X, baseline);
+    const int stop_x = left + i * HOLD_ITEM_STEP, center_x = stop_x + HOLD_STOP_SIZE / 2;
+    draw_hold_stop(stop_x, top, i <= item);
+    draw_hold_text(items[i], center_x, baseline);
     if (i == item && i == item_count - 1) { // the reset, which doesn't wait for a release
-      BB_RECT r;
-      bbep.setCursor(0, 0);
-      bbep.getStringBox(resetting, &r);
-      bbep.drawString(resetting, x + w - inset - r.w, baseline);
+      draw_hold_text(resetting, center_x, baseline + HOLD_LINE_GAP - item_r.y);
     }
   }
-  bbep.drawString(help, left, top + rail_h + HOLD_HELP_GAP - help_r.y);
+  draw_hold_text(help, x + w / 2, baseline + HOLD_HELP_GAP - help_r.y);
 
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
   // The first box goes over any image, grayscale included, so every pixel of it is driven. After that

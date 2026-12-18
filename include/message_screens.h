@@ -28,7 +28,7 @@ void display_show_msg_qa(const float *voltage, const float *temperature, bool qa
 
 // A menu in a box over the middle of the current screen while the button is held (only boards with the OG's 7.5" black
 // and white panel; no-ops on the rest). The last black stop on its rail is at what releasing the button now does:
-// item 0 = special function, 1 = settings, 2 = reset (which doesn't wait for the release). The rail below it,
+// item 0 = special function, 1 = settings, 2 = reset (which doesn't wait for the release). The rail after it,
 // step/steps of it filled, leads to the next item.
 // The refresh runs on after it returns: draw the next step only once display_button_hold_busy() is false, and call
 // display_end_button_hold() before anything else draws.
