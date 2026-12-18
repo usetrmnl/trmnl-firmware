@@ -75,8 +75,7 @@ General.describe "OTA updates" do
       end
     end
 
-    # Arduino 2's Update.writeStream() gives up on an update whose first byte isn't there yet, so
-    # the firmware must wait for it.
+    # Arduino 2's Update.writeStream() fails if the first byte isn't there yet.
     def expect_update_with_late_body(mock, body_delay)
       firmware = File.binread(File.join(dev.build, "firmware.bin"))
       url = mock.set_file("/firmware.bin", "application/octet-stream", firmware)
@@ -94,7 +93,7 @@ General.describe "OTA updates" do
     end
 
     it "installs an update whose first bytes come after the headers over HTTPS" do
-      # longer than Arduino 2's TLS client waits by itself (1 s)
+      # Arduino 2's TLS client waits 1 s by itself
       device_mock(tls: true) { |mock| expect_update_with_late_body(mock, 5) }
     end
 

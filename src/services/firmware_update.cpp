@@ -15,12 +15,10 @@
 #include <modem.h>
 #endif
 
-static const uint32_t FIRST_BYTE_TIMEOUT_MS = 15000; // as long as the other requests wait for data
+static const uint32_t FIRST_BYTE_TIMEOUT_MS = 15000;
 
-// Arduino 2's Update.writeStream() checks the firmware's first byte with peek() and gives up if it isn't there
-// yet. peek() doesn't wait at all over HTTP, and only 1 s over TLS: too short on a slow network, where the
-// headers can arrive well before the body's first TLS record is complete. Arduino 3 skips that check, but keeps
-// trying long after the connection has closed.
+// Arduino 2's Update.writeStream() fails if the first byte isn't there yet (HTTP) or within 1 s (TLS).
+// Arduino 3's waits, but keeps trying long after the connection has closed.
 static bool waitForFirstByte(HTTPClient &https) {
   auto &stream = https.getStream();
   uint32_t start_ms = millis();
