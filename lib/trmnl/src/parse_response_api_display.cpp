@@ -1,5 +1,6 @@
 
 #include <ArduinoJson.h>
+#include <http_utils.h>
 #include <special_function.h>
 #include <trmnl_log.h>
 
@@ -51,6 +52,8 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       // server doesn't return this flag if device.firmware_version <= 1.6.2
       .maximum_compatibility = doc["maximum_compatibility"] | false,
       .firmware_url = doc["firmware_url"] | "",
+      .firmware_release = doc["firmware_release"] | 0u,
+      .firmware_signature = doc["firmware_signature"] | "",
       .refresh_rate = doc["refresh_rate"],
       .temp_profile = u32TP,
       .missing_clock_fix = doc["missing_clock_fix"] | false,
@@ -59,4 +62,28 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .action = doc["action"] | "",
       .verbose_logging = doc["verbose_logging"] | "",
       .power_good_timeout = doc["power_good_timeout"] | 0u};
+}
+
+String localOtaMessage(const ApiDisplayResponse &response, const String &baseUrl, uint32_t currentRelease) {
+  const String &url = response.firmware_url;
+  const String prefix = httpOriginOf(baseUrl) + "/api/trmnl/firmware/";
+  if (!response.update_firmware || response.reset_firmware || response.status != 0 ||
+      response.firmware_release <= currentRelease || !isSameOrigin(url, baseUrl) || !url.startsWith(prefix) ||
+      url.length() != prefix.length() + 68 || url.length() >= 1024 || !url.endsWith(".bin"))
+    return "";
+  const String digest = url.substring(prefix.length(), prefix.length() + 64);
+  for (unsigned i = 0; i < digest.length(); ++i) {
+    const char c = digest[i];
+    if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f')) return "";
+  }
+  return String("TRMNL_X_local_verified:") + String(response.firmware_release) + ":" + digest;
+}
+
+bool restrictLocalDisplayResponse(ApiDisplayResponse &response, bool authenticatedUpdate) {
+  response.update_firmware =
+    authenticatedUpdate && response.update_firmware && !response.reset_firmware && response.status == 0;
+  response.reset_firmware = false;
+  if (!response.update_firmware) response.firmware_url = "";
+  response.verbose_logging = "";
+  return response.status != 500;
 }
