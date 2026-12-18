@@ -7,6 +7,7 @@
 //
 
 void config_tca95535_pins_for_lp();
+void modem_power_down();
 void enter_shipment_sleep();
 void BQ27427_reset();
 void otg_turn_on();

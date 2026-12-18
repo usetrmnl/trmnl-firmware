@@ -684,8 +684,13 @@ std::vector<WifiNetwork> WifiCaptive::getScannedUniqueNetworks(bool runScan) {
     delay(100);
     int n = WiFi.scanComplete();
     int scanRetries = 0;
+#ifdef TRMNL_LOCAL_SERVER
+    const int maxScanRetries = 0; // a synchronous scan already ran, try saved hidden networks next
+#else
     const int maxScanRetries = 3;
-    while (n == WIFI_SCAN_RUNNING || n == WIFI_SCAN_FAILED) {
+#endif
+    const uint32_t started = millis();
+    while ((n == WIFI_SCAN_RUNNING || n == WIFI_SCAN_FAILED) && millis() - started < 35000UL) {
       delay(100);
       if (n == WIFI_SCAN_RUNNING) {
         n = WiFi.scanComplete();
@@ -818,7 +823,13 @@ bool WifiCaptive::autoConnect() {
 
   int last_used_index = readLastUsedWifiIndex();
 
-  if (_savedWifis[last_used_index].ssid != "") {
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+  // Only the C5 can join a saved 5 GHz entry. Never try it through the S3 after a modem failure.
+  const bool nativeLast = !_savedWifis[last_used_index].is5GHz;
+#else
+  constexpr bool nativeLast = true;
+#endif
+  if (nativeLast && _savedWifis[last_used_index].ssid != "") {
     Log_info("Trying to connect to last used %s...", _savedWifis[last_used_index].ssid.c_str());
     WiFi.setSleep(0);
     WiFi.setMinSecurity(WIFI_AUTH_OPEN);
@@ -829,6 +840,13 @@ bool WifiCaptive::autoConnect() {
     }
   }
 
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+  bool hasAlternative = false;
+  for (int i = 0; i < WIFI_MAX_SAVED_CREDS; ++i) {
+    if (i != last_used_index && !_savedWifis[i].is5GHz && !_savedWifis[i].ssid.isEmpty()) hasAlternative = true;
+  }
+  if (!hasAlternative) return false;
+#endif
   Log_info("Last used network unavailable, scanning for known networks...");
   std::vector<WifiNetwork> scanResults = getScannedUniqueNetworks(true);
   std::vector<WifiCredentials> sortedNetworks = matchNetworks(scanResults, _savedWifis);
@@ -839,6 +857,9 @@ bool WifiCaptive::autoConnect() {
 
   WiFi.mode(WIFI_STA);
   for (auto &network : sortedNetworks) {
+#if defined(BOARD_TRMNL_X) && defined(TRMNL_LOCAL_SERVER)
+    if (network.is5GHz) continue;
+#endif
     int found_index = findSavedWifiIndex(network);
     if (network.ssid == "" || found_index == last_used_index) {
       continue;
@@ -855,11 +876,23 @@ bool WifiCaptive::autoConnect() {
 }
 
 bool WifiCaptive::tryConnectWithRetries(const WifiCredentials creds, int last_used_index) {
-  for (int attempt = 0; attempt < WIFI_CONNECTION_ATTEMPTS; attempt++) {
+#ifdef TRMNL_WIFI_REJOIN
+  // Retain a second full join for transient failures before giving other networks a chance.
+  const int attempts = creds.isEnterprise ? WIFI_CONNECTION_ATTEMPTS : 2;
+#else
+  const int attempts = WIFI_CONNECTION_ATTEMPTS;
+#endif
+  for (int attempt = 0; attempt < attempts; attempt++) {
     Log_info("Attempt %d to connect to %s (Enterprise: %s, Static IP: %s, IP: %s)", attempt + 1, creds.ssid.c_str(),
              creds.isEnterprise ? "yes" : "no", creds.useStaticIP ? "yes" : "no", creds.staticIP.c_str());
+#ifdef TRMNL_WIFI_REJOIN
+    WiFi.enableSTA(true);
+    const auto joined = initiateConnectionAndWaitForOutcome(creds, true);
+    if (joined.status == WL_CONNECTED && WiFi.status() == WL_CONNECTED) {
+#else
     connect(creds);
     if (WiFi.status() == WL_CONNECTED) {
+#endif
       Log_info("Connected to %s", creds.ssid.c_str());
       if (last_used_index >= 0) {
         saveLastUsedWifiIndex(last_used_index);
@@ -874,7 +907,7 @@ bool WifiCaptive::tryConnectWithRetries(const WifiCredentials creds, int last_us
       disableWpa2Enterprise();
     }
 
-    if (attempt < WIFI_CONNECTION_ATTEMPTS - 1) {
+    if (attempt < attempts - 1) {
       uint32_t backoff_delay = 2000 * (1 << attempt);
       Log_info("Connection failed, waiting %d ms before retry...", backoff_delay);
       delay(backoff_delay);
