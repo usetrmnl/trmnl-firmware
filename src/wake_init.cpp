@@ -29,6 +29,10 @@ void iqs323_task_i2c_lock(void) {}
 void iqs323_task_i2c_unlock(void) {}
 #endif // !BOARD_TRMNL_X
 
+#ifdef BOARD_TRMNL_FRAME
+#include "frame.h"
+#endif // BOARD_TRMNL_FRAME
+
 void wait_for_serial() {
 #ifdef WAIT_FOR_SERIAL
   int idx = 0;
@@ -119,6 +123,12 @@ void startBoardHardware(const WakeContext &wake, uint32_t init_time) {
     wait_for_serial();
     Log_info("Non-GPIO wakeup (%d) -> didn't read buttons", wake.reason);
   }
+
+#ifdef BOARD_TRMNL_FRAME
+  // After the button, as powering up the panel takes about 4 s and the wake's press is read as
+  // one that ended only within 2 s of boot (button.cpp)
+  framePanelPowerOn();
+#endif // BOARD_TRMNL_FRAME
 
   // After the button: the SCD41's sample wait is a light sleep, which overwrites the wakeup cause
   sensor().init(pDevice);

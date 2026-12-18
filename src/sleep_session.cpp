@@ -28,7 +28,10 @@
 #include "esp_rtc_time.h"
 #include "rtc_wake_stub_trmnl_x.h"
 #endif
-void frameDeepSleep(uint32_t time_to_sleep);
+
+#ifdef BOARD_TRMNL_FRAME
+#include "frame.h"
+#endif // BOARD_TRMNL_FRAME
 
 #define AWAKE_TIME_LIMIT_MS (20 * 60 * 1000) // longer than the 15 minute Wi-Fi portal
 
