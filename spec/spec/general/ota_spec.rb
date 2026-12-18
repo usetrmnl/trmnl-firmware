@@ -75,13 +75,35 @@ General.describe "OTA updates" do
       end
     end
 
-    it "installs an update whose first bytes come after the headers" do
-      update_from("/firmware.bin", File.binread(File.join(dev.build, "firmware.bin")))
-      dev.mock.set_fault("/firmware.bin", body_delay: 1)
+    # Arduino 2's Update.writeStream() gives up on an update whose first byte isn't there yet, so
+    # the firmware must wait for it.
+    def expect_update_with_late_body(mock, body_delay)
+      firmware = File.binread(File.join(dev.build, "firmware.bin"))
+      url = mock.set_file("/firmware.bin", "application/octet-stream", firmware)
+      mock.set_fault("/firmware.bin", body_delay:)
+      dev.mock.display_queue = [{ image: "default", refresh_rate: 300, update_firmware: true, firmware_url: url }]
       dev.boot do |s|
-        dev.mock.wait_for_request("/firmware.bin", timeout: 60)
+        mock.wait_for_request("/firmware.bin", timeout: 60)
         s.wait(console: /Firmware update successful/, timeout: 120)
         expect(s.wait_for_deep_sleep(timeout: 120)["boot_count"]).to eq(2), "it did not restart into the new firmware"
+      end
+    end
+
+    it "installs an update whose first bytes come after the headers" do
+      expect_update_with_late_body(dev.mock, 1)
+    end
+
+    it "installs an update whose first bytes come after the headers over HTTPS" do
+      # longer than Arduino 2's TLS client waits by itself (1 s)
+      device_mock(tls: true) { |mock| expect_update_with_late_body(mock, 5) }
+    end
+
+    it "survives a download that ends before the first byte" do
+      update_from("/firmware.bin", File.binread(File.join(dev.build, "firmware.bin")))
+      dev.mock.set_fault("/firmware.bin", truncate: 0)
+      dev.boot do |s|
+        expect_to_keep_running_the_old_firmware(s, "/firmware.bin")
+        expect(s.console(0).join("\n")).to match(/No firmware data after \d+ ms/)
       end
     end
 

@@ -15,7 +15,27 @@
 #include <modem.h>
 #endif
 
-static const uint32_t FIRST_BYTE_TIMEOUT_MS = 15000;
+static const uint32_t FIRST_BYTE_TIMEOUT_MS = 15000; // as long as the other requests wait for data
+
+// Arduino 2's Update.writeStream() checks the firmware's first byte with peek() and gives up if it isn't there
+// yet. peek() doesn't wait at all over HTTP, and only 1 s over TLS: too short on a slow network, where the
+// headers can arrive well before the body's first TLS record is complete. Arduino 3 skips that check, but keeps
+// trying long after the connection has closed.
+static bool waitForFirstByte(HTTPClient &https) {
+  auto &stream = https.getStream();
+  uint32_t start_ms = millis();
+  while (stream.available() <= 0) {
+    uint32_t waited_ms = millis() - start_ms;
+    bool connected = https.connected();
+    if (!connected || waited_ms >= FIRST_BYTE_TIMEOUT_MS) {
+      Log_fatal("%s [%d]: No firmware data after %u ms, %s\r\n", __FILE__, __LINE__, (unsigned)waited_ms,
+                connected ? "timed out" : "connection closed");
+      return false;
+    }
+    delay(10);
+  }
+  return true;
+}
 
 FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &clock,
                                              int32_t wifiConnectionRssiThreshold)
@@ -127,24 +147,20 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
       if (Update.begin(contentLength)) {
         Log_info("%s [%d]: Firmware update start\r\n", __FILE__, __LINE__);
 
-        // writeStream() rejects the firmware when its first byte hasn't arrived yet, as with a server that
-        // sends the headers on their own
-        auto &stream = https->getStream();
-        uint32_t wait_start_ms = millis();
-        while (stream.available() <= 0 && https->connected() && millis() - wait_start_ms < FIRST_BYTE_TIMEOUT_MS) {
-          delay(10);
-        }
-
-        if (Update.writeStream(stream)) {
+        if (!waitForFirstByte(*https)) {
+          Update.abort();
+          _failureMessage = API_FIRMWARE_UPDATE_ERROR;
+        } else if (Update.writeStream(https->getStream())) {
           if (Update.end(true)) {
             Log_info("%s [%d]: Firmware update successful. Rebooting...\r\n", __FILE__, __LINE__);
             ota_ok = true;
           } else {
-            Log_fatal("%s [%d]: Firmware update failed!\r\n", __FILE__, __LINE__);
+            Log_fatal("%s [%d]: Firmware update failed! %s\r\n", __FILE__, __LINE__, Update.errorString());
             _failureMessage = FW_UPDATE_FAILED;
           }
         } else {
-          Log_fatal("%s [%d]: Write to firmware update stream failed!\r\n", __FILE__, __LINE__);
+          Log_fatal("%s [%d]: Write to firmware update stream failed! %s\r\n", __FILE__, __LINE__,
+                    Update.errorString());
           _failureMessage = FW_UPDATE_FAILED;
         }
       } else {
