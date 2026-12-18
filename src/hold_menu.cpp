@@ -4,7 +4,6 @@
 #include <display_widgets.h>
 #include <globals.h>
 #include <hold_menu.h>
-#include <initializer_list>
 #include <trmnl_log.h>
 
 #include "displayed_image.h"
@@ -72,35 +71,17 @@ static void load_hold_waveform(HoldRefresh refresh) {
   }
 }
 
-static void hold_panel_cmd(uint8_t cmd, std::initializer_list<uint8_t> args) {
-  uint8_t data[8];
-  int n = 0;
-  for (uint8_t arg : args)
-    data[n++] = arg;
-  bbep.writeCmd(cmd);
-  if (n) bbep.writeData(data, n);
-}
-
-// As bb_epaper's epd75_init_sequence_partial. The panel stays on between steps.
-static void start_hold_panel(void) {
-  hold_panel_cmd(UC8151_PWR, {0x07, 0x07, 0x3f, 0x3f});
-  hold_panel_cmd(0x82, {0x1e}); // VCOM DC
-  hold_panel_cmd(UC8151_PON, {});
-  bbep.wait();
-  hold_panel_cmd(UC8151_PSR, {0x3f}); // 1-bit, waveform from registers
-  hold_panel_cmd(UC8151_TRES, {0x03, 0x20, 0x01, 0xe0});
-  hold_panel_cmd(0x15, {0x00});
-  hold_panel_cmd(UC8151_CDI, {0x29, 0x07}); // new image becomes the old one after a refresh
-  hold_panel_cmd(UC8151_TCON, {0x22});
-}
-
 static bool begin_hold_box(void) {
   if (hold_box_active) return true;
-  // The commands and waveform are specific to this panel
   if (pDevice->panel_set != EPD_75) return false;
   display_init();
+  // The original panel's setup for every temperature profile: profile A's uses the panel's built-in waveform, which
+  // looks bad here. The panel stays on between steps.
+  const int panel_type = bbep.getPanelType();
+  bbep.setPanelType(EP75_800x480);
+  bbep.sendInit(REFRESH_PARTIAL);
+  bbep.setPanelType(panel_type);
   display_prepare_message();
-  start_hold_panel();
   hold_box_active = true;
   DisplayedImage::cover(); // redraw the image even if the server sends the same one
   return true;
@@ -192,7 +173,9 @@ static void draw_hold_menu(const HoldMenuState &state) {
   bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
   // The first box covers an unknown (maybe grayscale) image, so drive every pixel
   load_hold_waveform(first ? HOLD_DRIVE_ALL : HOLD_DRIVE_CHANGED);
-  hold_panel_cmd(UC8151_DRF, {0x00});
+  uint8_t refresh = 0;
+  bbep.writeCmd(UC8151_DRF);
+  bbep.writeData(&refresh, 1);
   Log_info("Button hold item %d, progress %d/%d", item, state.step, state.steps);
   hold_shown = state;
 }
@@ -214,6 +197,8 @@ void hold_menu_end(void) {
   if (!hold_box_active) return;
   bbep.wait();
   bbep.writeCmd(UC8151_PTOU);
+  bbep.writeCmd(UC8151_POFF);
+  bbep.wait();
   bbep.freeBuffer();
   hold_box_active = false;
 }
