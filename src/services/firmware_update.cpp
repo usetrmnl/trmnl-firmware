@@ -15,6 +15,8 @@
 #include <modem.h>
 #endif
 
+static const uint32_t FIRST_BYTE_TIMEOUT_MS = 15000;
+
 FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &clock,
                                              int32_t wifiConnectionRssiThreshold)
     : _persistence(persistence), _clock(clock), _wifiConnectionRssiThreshold(wifiConnectionRssiThreshold),
@@ -125,7 +127,15 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
       if (Update.begin(contentLength)) {
         Log_info("%s [%d]: Firmware update start\r\n", __FILE__, __LINE__);
 
-        if (Update.writeStream(https->getStream())) {
+        // writeStream() rejects the firmware when its first byte hasn't arrived yet, as with a server that
+        // sends the headers on their own
+        auto &stream = https->getStream();
+        uint32_t wait_start_ms = millis();
+        while (stream.available() <= 0 && https->connected() && millis() - wait_start_ms < FIRST_BYTE_TIMEOUT_MS) {
+          delay(10);
+        }
+
+        if (Update.writeStream(stream)) {
           if (Update.end(true)) {
             Log_info("%s [%d]: Firmware update successful. Rebooting...\r\n", __FILE__, __LINE__);
             ota_ok = true;

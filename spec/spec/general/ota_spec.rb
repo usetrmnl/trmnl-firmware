@@ -75,6 +75,16 @@ General.describe "OTA updates" do
       end
     end
 
+    it "installs an update whose first bytes come after the headers" do
+      update_from("/firmware.bin", File.binread(File.join(dev.build, "firmware.bin")))
+      dev.mock.set_fault("/firmware.bin", body_delay: 1)
+      dev.boot do |s|
+        dev.mock.wait_for_request("/firmware.bin", timeout: 60)
+        s.wait(console: /Firmware update successful/, timeout: 120)
+        expect(s.wait_for_deep_sleep(timeout: 120)["boot_count"]).to eq(2), "it did not restart into the new firmware"
+      end
+    end
+
     it "survives a download cut short",
        skip: "slow: after the connection drops, Update.writeStream waits well over 20 s for the rest of the firmware" do
       update_from("/firmware.bin", File.binread(File.join(dev.build, "firmware.bin")))
