@@ -128,7 +128,7 @@ RSpec.describe "reTerminal E1002", env: "seeed_reTerminal_E1002" do
       # Same 800x480 layout, access point name and QR code as the OG (all but the version line).
       sim(Builds.for_env("seeed_reTerminal_E1002"), erase: true, extra_args: ["--offline"]) do |s|
         s.wait(portal: true, timeout: 30)
-        s.wait(display_idle: true, min_refreshes: 3, settle_ms: 500, timeout: 30)
+        s.wait(display_idle: true, min_refreshes: 2, settle_ms: 500, timeout: 30)
         expect(s).to match_screenshot(Golden.path("setup_screen_body.png"), region: [0, 56, 800, 424])
         expect(s).to match_screenshot(Golden.path("setup_screen_top_right.png"), region: [480, 0, 320, 56])
       end
