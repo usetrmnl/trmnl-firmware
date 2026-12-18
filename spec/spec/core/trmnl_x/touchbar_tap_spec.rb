@@ -165,6 +165,36 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
       end
     end
 
+    # A bar that reads as touched with no finger on it kept Xs awake for days, fetching every
+    # refresh until the battery ran flat.
+    it "a bar that stays touched lets it sleep 2 min after the last tap" do
+      tapped_awake do |s, c|
+        # The touch's start is a tap with its own fetch; the touch never ends
+        dev.mock.next_request("/api/display", timeout: 15) { s.touch_down("left") }
+        tapped_at = s.status["sim_time_s"]
+        fetches = dev.mock.count("/api/display")
+        st = s.wait(state: "deep_sleep", timeout: 120)["status"]
+        expect(st["sim_time_s"] - tapped_at).to be_within(3).of(120)
+        expect(s.console(c).join("\n")).to match(/No tap for 120 s/)
+        expect(dev.mock.count("/api/display")).to eq(fetches)
+      ensure
+        s.touch_up("left")
+      end
+    end
+
+    it "a tap while the bar stays touched starts the 2 min again" do
+      tapped_awake do |s|
+        s.touch_down("left")
+        s.pass(100, timeout: 120)
+        dev.mock.next_request("/api/display", timeout: 30) { s.touch("right", ms: 150) }
+        tapped_at = s.status["sim_time_s"]
+        st = s.wait(state: "deep_sleep", timeout: 120)["status"]
+        expect(st["sim_time_s"] - tapped_at).to be_within(5).of(120)
+      ensure
+        s.touch_up("left")
+      end
+    end
+
     # A short refresh, e.g. the server's "Catching you up" screen, comes due while it's still awake:
     # it fetches the screen again, without an arrow as no tap asked.
     it "fetches a refresh that comes due while awake" do

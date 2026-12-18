@@ -43,7 +43,7 @@ flowchart TD
     Clock --> HasKeys{"API key and<br/>friendly ID saved?"}
     HasKeys -->|"No"| Setup{"GET /api/setup"}
     Setup -->|"404 MAC unknown"| NotRegistered(["Show not-registered<br/>screen, sleep"])
-    Setup -->|"200"| SetupOk("Save credentials, show<br/>friendly ID screen")
+    Setup -->|"200"| SetupOk("Save credentials, show<br/>friendly ID screen unless<br/>linked to an account")
     Setup -->|"Other error"| SetupError("Show setup error")
     SetupOk --> Fetch
     SetupError --> Fetch

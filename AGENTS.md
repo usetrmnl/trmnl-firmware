@@ -7,8 +7,9 @@
 - Assign the PR to the milestone of the next upcoming version (the lowest open `v*` milestone;
   `gh api repos/{owner}/{repo}/milestones` lists them).
 - Add at least one device label for each affected device (`TRMNL OG`, `TRMNL OG Gen2`,
-  `TRMNL BWRY`, `TRMNL X`, `TRMNL Frame`; `BYOD` for any non-TRMNL device), and at least one
-  label describing the change, most commonly `bug` or `enhancement` (others: `performance`,
+  `TRMNL BWRY`, `TRMNL X`, `TRMNL Frame`; `BYOD` for any non-TRMNL device), or only
+  `all devices` in their place if the PR affects every one of them. Also add at least one label
+  describing the change, most commonly `bug` or `enhancement` (others: `performance`,
   `refactor`, `tooling`, `documentation`, `dependencies`, `new device`).
 
 ## Building with PlatformIO

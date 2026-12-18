@@ -304,6 +304,22 @@ General.describe "Errors" do
       end
     end
 
+    # A reflash wipes the credentials, so the device sets up again, but the server already has it
+    # on an account (is_paired): no logo download and one refresh, of its own content.
+    it "a device already linked to an account goes straight to its content", :smoke do
+      path, expected = device_image(mock, "linked", device_number("7"))
+      mock.setup = { is_paired: true }
+      mock.display = { image: "linked", refresh_rate: 300 }
+      sim(erase: true, extra_args: ["--offline"]) do |s|
+        portal_refreshes = s.wait(portal: true, display_idle: true, timeout: 90)["status"]["display_refreshes"]
+        s.portal_connect("TRMNL-Sim", "password", server: mock.device_url)
+        mock.wait_for_request(path, timeout: 120)
+        expect(settle(s)["display_refreshes"] - portal_refreshes).to eq(1)
+        expect(mock.paths).to eq(["/api/setup", "/api/display", path])
+        expect(s).to show_image(expected, tolerance: 64)
+      end
+    end
+
     it "unregistered mac shows the server's image", :smoke do
       # with an image_url the device downloads it like the setup logo and shows it instead of
       # the message (DeviceSetup::perform, bl_init); on the X this is the 2.4 GHz path (S3 radio)
