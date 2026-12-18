@@ -15,6 +15,7 @@
 #include <epd_driver.h>
 #include <epd_panel_rev.h>
 #include <globals.h>
+#include <pairing_runtime.h>
 #include <power.h>
 #include <qa.h>
 #include <refresh_interval.h>
@@ -252,6 +253,10 @@ static int run_menu_screen(const char *const *labels, int count, bool replace, c
   while (millis() - last_input < timeout_ms && millis() - shown < MENU_MAX_OPEN_MS) {
     delay(MENU_POLL_INTERVAL_MS);
     menu_input_t input = menu_controls->read();
+    if (pairingMenuTick()) {
+      last_input = millis();
+      continue;
+    }
     if (input == menu_input_t::NONE) continue;
 
     last_input = millis();
@@ -467,6 +472,10 @@ static bool run_tutorial_screen(const menu_tutorial_t &tutorial, bool replace, b
   while (millis() - last_input < timeout && millis() - shown < MENU_MAX_OPEN_MS) {
     delay(MENU_POLL_INTERVAL_MS);
     menu_input_t input = menu_controls->read();
+    if (pairingMenuTick()) {
+      last_input = millis();
+      continue;
+    }
     if (input == menu_input_t::NONE) continue;
 
     last_input = millis();
@@ -836,7 +845,9 @@ bool menu_open(const menu_controls_t &controls) {
   battery_count = detect_battery_count();
   battery().gaugeInit();
   if (controls.begin) controls.begin();
+  pairingMenuBegin();
   menu_outcome_t outcome = run_menu_screens(&function);
+  pairingMenuEnd();
   if (controls.end) controls.end();
   menu_controls = nullptr;
 
@@ -878,7 +889,9 @@ void menu_open_tutorial(const menu_controls_t &controls) {
   Log_info("Opening the tutorial");
   menu_controls = &controls;
   if (controls.begin) controls.begin();
+  pairingMenuBegin();
   run_tutorial(false);
+  pairingMenuEnd();
   if (controls.end) controls.end();
   menu_controls = nullptr;
   show_last_image_and_sleep();
