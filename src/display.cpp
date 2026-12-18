@@ -90,44 +90,6 @@ static void display_apply_light_sleep(uint8_t enabled) {
 #endif
 }
 
-// Sends the framebuffer to the panel. In 1-bit mode it holds an image_width x image_height image, at most the
-// panel's size. False when there was no memory to convert it.
-//
-// Panels with a controller for each half of the screen (reTerminal E1004): bb_epaper's 1-bit write sends whole rows
-// to one controller, its 4-bit write sends each controller its half. So a 1-bit image is expanded to 4 bits per pixel,
-// in the top left corner of a white screen.
-static bool write_plane(int plane, int refresh_mode, int image_width, int image_height) {
-  // As in display_update_epaper(): without a fast mode, bb_epaper would skip the init sequence
-  if (refresh_mode == REFRESH_FAST && !bbep.hasFastRefresh()) refresh_mode = REFRESH_FULL;
-  uint8_t *image = (uint8_t *)bbep.getBuffer();
-  if (!image || !(bbep.capabilities() & BBEP_SPLIT_BUFFER) || bbep.getMemoryMode() != BBEP_MODE_1BPP) {
-    bbep.writePlane(plane, false, refresh_mode);
-    return true;
-  }
-  static const uint8_t two_pixels[4] = {0x00, 0x01, 0x10, 0x11}; // a pixel per nibble, 0 = black, 1 = white
-  bbep.setMemoryMode(BBEP_MODE_NATIVE);
-  bool allocated = bbep.allocBuffer(false) == BBEP_SUCCESS;
-  if (allocated) {
-    bbep.fillScreen(BBEP_WHITE);
-    const int image_pitch = (image_width + 7) / 8, panel_pitch = bbep.width() / 2;
-    const int columns = min(image_width, (int)bbep.width()), rows = min(image_height, (int)bbep.height());
-    for (int y = 0; y < rows; y++) {
-      const uint8_t *s = image + y * image_pitch;
-      uint8_t *d = (uint8_t *)bbep.getBuffer() + y * panel_pitch;
-      for (int x = 0; x < columns / 2; x++) {
-        d[x] = two_pixels[(s[x / 4] >> (6 - 2 * (x % 4))) & 3];
-      }
-    }
-    bbep.writePlane(plane, false, refresh_mode);
-    bbep.freeBuffer();
-  } else {
-    Log_error("No memory to convert a 1-bit image for the panel");
-  }
-  bbep.setMemoryMode(BBEP_MODE_1BPP);
-  bbep.setBuffer(image); // the caller still owns the 1-bit image
-  return allocated;
-}
-
 bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t plane) {
 #if defined(BOARD_SEEED_RETERMINAL_E1002) || defined(BOARD_SEEED_RETERMINAL_E1004) || defined(BOARD_TRMNL_GEN2)
     // Light sleep with the WiFi radio running is unsupported
@@ -142,8 +104,8 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
 #else
   // Without a fast mode, bb_epaper would skip the init sequence, which also turns the panel's power back on
   if (refreshMode == REFRESH_FAST && !bbep.hasFastRefresh()) refreshMode = REFRESH_FULL;
-  if (writePlane && !write_plane(plane, refreshMode, bbep.width(), bbep.height())) {
-    return false;
+  if (writePlane) {
+    bbep.writePlane(plane, false, refreshMode);
   }
   if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
     refreshMode = REFRESH_FAST;
@@ -177,7 +139,18 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
 #endif // !FRAME
 }
 
-// Message screens are 1-bit
+#ifndef BOARD_TRMNL_FRAME
+// Panels with a controller for each half of the screen (reTerminal E1004) need a full-color framebuffer:
+// bb_epaper doesn't split a 1-bit one between the controllers
+static bool panel_needs_color_buffer(void) { return bbep.capabilities() & BBEP_SPLIT_BUFFER; }
+
+static void use_black_and_white_memory_mode(void) {
+  // 1-bit mode saves memory
+  bbep.setMemoryMode(panel_needs_color_buffer() ? BBEP_MODE_NATIVE : BBEP_MODE_1BPP);
+}
+#endif // !BOARD_TRMNL_FRAME
+
+// Message screens are black and white
 void display_prepare_message(void) {
 #ifdef BOARD_TRMNL_FRAME
   // The Frame keeps its 4-bit virtual surface (display_init) and draws messages into it
@@ -189,7 +162,7 @@ void display_prepare_message(void) {
   }
 #else
   display_select_one_bit_panel(true);
-  bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+  use_black_and_white_memory_mode();
   // Always a buffer of its own: after a BMP, getBuffer() still points into the freed HTTP body
   // (draw_image's setBuffer)
   bbep.allocBuffer(false);
@@ -449,15 +422,12 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
     if (iRefreshMode < 0) return false; // no decoder memory, or the JPEG does not fit the panel
   } else // uncompressed BMP or Group5 compressed image
   {
-#ifdef BB_EPAPER
-    int iImageWidth = width, iImageHeight = height;
-#endif // BB_EPAPER
     if (*(uint16_t *)image_buffer == BB_BITMAP_MARKER) {
       // G5 compressed image
       BB_BITMAP *pBBB = (BB_BITMAP *)image_buffer;
 #ifdef BB_EPAPER
 #ifndef BOARD_TRMNL_FRAME
-      bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+      use_black_and_white_memory_mode();
 #endif // !BOARD_TRMNL_FRAME
       if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
         Log_info("Error allocating bb_epaper frame buffer");
@@ -479,6 +449,18 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       display_draw_battery_icon(bbep.width() - DISPLAY_BATTERY_ICON_W - DISPLAY_BATTERY_ICON_MARGIN,
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
+#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
+    } else if (panel_needs_color_buffer()) {
+      use_black_and_white_memory_mode();
+      if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+        Log_error("Error allocating bb_epaper frame buffer");
+        return false;
+      }
+      bAlloc = true;
+      bbep.fillScreen(BBEP_WHITE); // the BMP is smaller than the panel
+      const bool bReversed = bmpIsPaletteReversed(image_buffer); // palette may be [white, black]
+      bbep.loadBMP(image_buffer, 0, 0, bReversed ? BBEP_BLACK : BBEP_WHITE, bReversed ? BBEP_WHITE : BBEP_BLACK);
+#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
     } else {
          // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
       const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);
@@ -489,8 +471,6 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
 #ifdef BB_EPAPER
       bbep.setMemoryMode(BBEP_MODE_1BPP);
       bbep.setBuffer(image_buffer + 62); // uncompressed 1-bpp bitmap
-      iImageWidth = iBmpWidth;
-      iImageHeight = iBmpHeight;
 #endif // BB_EPAPER
     }
 #ifdef BB_EPAPER
@@ -498,11 +478,7 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
     if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
       iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
     }
-    // send image data to the EPD (converting it if needed to 4/6-clr)
-    if (!write_plane(PLANE_0, iRefreshMode, iImageWidth, iImageHeight)) {
-      if (bAlloc) bbep.freeBuffer();
-      return false;
-    }
+    bbep.writePlane(PLANE_0, false, iRefreshMode); // send image data to the EPD (converting it if needed to 4/6-clr)
 #endif // BB_EPAPER
     iUpdateCount = 1; // use partial update
   }

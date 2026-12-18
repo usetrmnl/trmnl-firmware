@@ -56,9 +56,9 @@ RSpec.describe "BYOD bb_epaper boards" do
                png_default: true # the mock's usual 800x480 BMP fills only a corner
 
     # The TRMNL server's default screen: a 1-bit image smaller than the panel, across the seam at
-    # x = 600. The firmware expands it to 4 bits for the two controllers (write_plane in
-    # display.cpp), in the top left corner of a white screen. bb_epaper's own 1-bit write sent
-    # whole rows to the left controller and read a panel-sized image, 190 KB past the download.
+    # x = 600. The firmware draws it in the top left corner of a white full-color framebuffer
+    # (draw_image in display.cpp), which bb_epaper splits between the two controllers; its 1-bit
+    # write sent whole rows to the left one and read a panel-sized image, 190 KB past the download.
     it "takes an 800x480 bmp" do
       w, h = board.size
       m = dev.mock
@@ -68,6 +68,22 @@ RSpec.describe "BYOD bb_epaper boards" do
       dev.boot_asleep do |s|
         wait_until_asleep(s)
         refresh(s, "/images/bmp.bmp")
+        expect(s).to show_image(TrmnlSim::Images.expected_gray(->(x, y) { black.(x, y) ? 0 : 1 }, w, h),
+                                tolerance: 16, max_ratio: 0)
+      end
+    end
+
+    it "takes an 800x480 bmp with an inverted palette" do
+      w, h = board.size
+      m = dev.mock
+      black = ->(x, y) { x < 800 && y < 480 && ((x / 40) + (y / 40)).even? }
+      bmp = TrmnlSim::Images.bmp_1bit(->(x, y) { !black.(x, y) })
+      bmp[54, 8] = [255, 255, 255, 0, 0, 0, 0, 0].pack("C*") # index 0 = white, 1 = black
+      m.display = { image_url: m.set_file("/img/inverted.bmp", "image/bmp", bmp), filename: "inverted",
+                    refresh_rate: 300 }
+      dev.boot_asleep do |s|
+        wait_until_asleep(s)
+        refresh(s, "/img/inverted.bmp")
         expect(s).to show_image(TrmnlSim::Images.expected_gray(->(x, y) { black.(x, y) ? 0 : 1 }, w, h),
                                 tolerance: 16, max_ratio: 0)
       end
