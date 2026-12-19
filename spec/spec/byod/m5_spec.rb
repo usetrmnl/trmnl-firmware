@@ -53,19 +53,11 @@ RSpec.describe "BYOD bb_epaper boards" do
 
   describe "ReTerminalE1004", env: "seeed_reTerminal_E1004" do
     byod_board name: "reTerminal E1004", model: "reterminal_e1004", size: [1200, 1600], inks: "spectra6",
-               png_default: true # the mock's usual 800x480 BMP crashes it ("takes an 800x480 bmp")
+               png_default: true # the mock's usual 800x480 BMP fills only a corner
 
-    # Firmware bug: display_show_image() un-flips an uncompressed BMP in place with
-    # flip_image(image_buffer + 62, bbep.width(), bbep.height()), i.e. assuming the BMP is
-    # panel-sized, and then sends it as the panel's plane (writePlane reads a 4-bit 1200x1600
-    # plane, 960 KB, from it). An 800x480 1-bit BMP (48 KB) on this panel makes flip_image write
-    # ~190 KB past the download buffer. Seen during onboarding with the mock's default BMP: the
-    # heap's free-block headers get overwritten (with 0x11, white Spectra pixels) and the device
-    # panics in HttpRetryRequest::releaseBody -> free(), then reboots, fetches the same image and
-    # crashes again. Whether it crashes depends on the heap layout, so this example catches the
-    # overflow with --memcheck. (The E1002 skips writePlane for BMPs; the X's flip_image overflows
-    # the same way, see core/trmnl_x/memcheck_spec.rb.)
-    it "takes an 800x480 bmp" do
+    # The TRMNL server's default screen: a 1-bit image smaller than the panel. Sent as the framebuffer
+    # itself, bb_epaper read a panel-sized image from it, 190 KB past the download.
+    it "reads an 800x480 bmp without leaving the download" do
       m = dev.mock
       m.set_image("bmp") { |x, y| ((x / 40) + (y / 40)).even? }
       m.display = { image: "bmp", refresh_rate: 300 }
@@ -74,6 +66,37 @@ RSpec.describe "BYOD bb_epaper boards" do
         refresh(s, "/images/bmp.bmp")
         expect(s.log).not_to include("Guru Meditation")
         expect(s.memcheck["violations"]).to eq([])
+      end
+    end
+
+    # In the top left corner of a white screen, across the seam of the two controllers at x = 600
+    it "takes an 800x480 bmp" do
+      w, h = board.size
+      m = dev.mock
+      black = ->(x, y) { x < 800 && y < 480 && ((x / 40) + (y / 40)).even? }
+      m.set_image("bmp", black)
+      m.display = { image: "bmp", refresh_rate: 300 }
+      dev.boot_asleep do |s|
+        wait_until_asleep(s)
+        refresh(s, "/images/bmp.bmp")
+        expect(s).to show_image(TrmnlSim::Images.expected_gray(->(x, y) { black.(x, y) ? 0 : 1 }, w, h),
+                                tolerance: 16, max_ratio: 0)
+      end
+    end
+
+    it "takes an 800x480 bmp with an inverted palette" do
+      w, h = board.size
+      m = dev.mock
+      black = ->(x, y) { x < 800 && y < 480 && ((x / 40) + (y / 40)).even? }
+      bmp = TrmnlSim::Images.bmp_1bit(->(x, y) { !black.(x, y) })
+      bmp[54, 8] = [255, 255, 255, 0, 0, 0, 0, 0].pack("C*") # index 0 = white, 1 = black
+      m.display = { image_url: m.set_file("/img/inverted.bmp", "image/bmp", bmp), filename: "inverted",
+                    refresh_rate: 300 }
+      dev.boot_asleep do |s|
+        wait_until_asleep(s)
+        refresh(s, "/img/inverted.bmp")
+        expect(s).to show_image(TrmnlSim::Images.expected_gray(->(x, y) { black.(x, y) ? 0 : 1 }, w, h),
+                                tolerance: 16, max_ratio: 0)
       end
     end
 
