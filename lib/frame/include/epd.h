@@ -73,7 +73,7 @@ extern "C" {
 
 // Power and display functions
   unsigned char epdSetPower(void);
-  bool epdDisplay(int iRefreshMode); // false when the panel power failed
+  void epdDisplay(int iRefreshMode);
   void epdDisplayColor(unsigned char colorSelect);
   void epdDisplayColorBar(void);
   void epdWriteImage(void *pFramebuffer);

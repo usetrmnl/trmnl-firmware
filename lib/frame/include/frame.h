@@ -1,5 +1,5 @@
-// Update the EPD, then power down the PMIC(s); false when the image was not fully drawn
-bool FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode);
+// Update the EPD, then power down the PMIC(s)
+void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode);
 
 // Initialize the Frame's RGB LED
 void FrameLEDInit(void);

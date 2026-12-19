@@ -780,8 +780,7 @@ static void epdSetPwrToPmic(unsigned char *pmicData) {
 
 //================== Display Functions ====================================
 
-bool epdDisplay(int iRefreshMode) {
-  bool refreshed = false;
+void epdDisplay(int iRefreshMode) {
   Log_info("epdDisplay, refresh mode = %d\n", iRefreshMode);
     //   expander2.write1(12, HIGH);// for debug only
     //   expander2.pinMode1(12, OUTPUT);// for debug only
@@ -818,9 +817,8 @@ bool epdDisplay(int iRefreshMode) {
     epdWrite(EPD_CMD_POF, POF_V, sizeof(POF_V));
     epdSetCsAll(GPIO_HIGH);
     if (!pgWasGood) {
-      Log_error("PMIC_PG went LOW during the refresh\n");
+      Log_info("WARNING: PMIC_PG == LOW ==\n");
     }
-    refreshed = pgWasGood;
   } else {
     Log_error("PMIC enable failed - skipping display refresh.\n");
   }
@@ -830,7 +828,6 @@ bool epdDisplay(int iRefreshMode) {
 
   Log_info("Display Done!!\n");
   FrameLEDSet(LED_BLACK, 0); // Black to indicate the display update finished
-  return refreshed;
 }
 
 void epdDisplayColor(unsigned char colorSelect) {
@@ -1035,8 +1032,7 @@ unsigned char epdSetPower(void) {
 //
 // Manage the entire update process for displaying an image in the bb_epaper framebuffer
 //
-bool FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
-  bool updated = false;
+void FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
   Log_info("entering FrameUpdate");
   drawWatchBegin(iRefreshMode != REFRESH_FULL);
   if (epdCheckDriverICStatus() == DONE) {
@@ -1044,7 +1040,7 @@ bool FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
     if (epdSetPower() == DONE) {
       epdWriteImage(pFramebuffer);
       drawWatchPanelOn();
-      updated = epdDisplay(iRefreshMode);
+      epdDisplay(iRefreshMode);
       Log_info("Frame update complete.\n");
     }
   } else {
@@ -1056,5 +1052,4 @@ bool FrameUpdate(uint8_t *pFramebuffer, int iRefreshMode) {
     // delayms(50000); // Waiting for PMIC discharge to be 0V.//debug only
   powerSwitchDisable();
   drawWatchEnd();
-  return updated;
 } /* FrameUpdate() */
