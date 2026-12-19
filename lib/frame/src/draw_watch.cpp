@@ -4,10 +4,15 @@
 #include <esp_system.h>
 #include <trmnl_log.h>
 
+#include "TCA9555.h"
 #include "battery.h"
+#include "pindefine.h"
+
+extern TCA9555 expander1;
 
 static const char *const PREFERENCES_NAMESPACE = "data";
 static const char *const UNFINISHED_DRAW_KEY = "unfinished_draw";
+static const uint32_t BATTERY_INTERVAL_MS = 1000;
 
 struct UnfinishedDraw {
   uint16_t battery_mv;
@@ -18,7 +23,27 @@ struct UnfinishedDraw {
 
 static UnfinishedDraw unfinished_draw;
 
-RTC_DATA_ATTR static char report[192] = {0};
+// Times are in ms since the panel power came on; battery voltages are 0 when the gauge gave no reading
+struct Refresh {
+  bool started;
+  bool active;
+  bool power_dropped;
+  bool power_low;
+  uint32_t start_ms; // millis()
+  uint32_t last_poll_ms;
+  uint32_t last_battery_ms;
+  uint32_t duration_ms;
+  uint32_t drop_ms; // first drop
+  uint32_t low_ms;  // total over all drops
+  uint16_t battery_before_mv;
+  uint16_t battery_min_mv;
+  uint16_t battery_after_mv;
+};
+
+static Refresh refresh;
+
+RTC_DATA_ATTR static char interrupted_report[192] = {0};
+RTC_DATA_ATTR static char draw_report[256] = {0};
 
 static void saveUnfinishedDraw(void) {
   Preferences prefs;
@@ -51,7 +76,15 @@ static String resetReason(void) {
   }
 }
 
+static uint16_t readBatteryMv(void) {
+  BatteryStatus battery = batteryRead();
+  uint16_t mv = battery.valid ? battery.voltage_mV : 0;
+  if (mv && (!refresh.battery_min_mv || mv < refresh.battery_min_mv)) refresh.battery_min_mv = mv;
+  return mv;
+}
+
 void drawWatchBegin(bool fast) {
+  refresh = {};
   BatteryStatus battery = batteryRead();
   unfinished_draw = {};
   unfinished_draw.battery_mv = battery.voltage_mV;
@@ -63,12 +96,56 @@ void drawWatchBegin(bool fast) {
 void drawWatchPanelOn(void) {
   unfinished_draw.panel_on = true;
   saveUnfinishedDraw();
+  refresh.battery_before_mv = readBatteryMv();
+}
+
+void drawWatchRefreshBegin(void) {
+  refresh.started = refresh.active = true;
+  refresh.start_ms = millis();
+}
+
+void drawWatchPoll(bool panel_power_good) {
+  if (!refresh.active) return;
+  uint32_t now = millis() - refresh.start_ms;
+  if (!panel_power_good) {
+    if (!refresh.power_dropped) refresh.drop_ms = now;
+    if (refresh.power_low) refresh.low_ms += now - refresh.last_poll_ms;
+    refresh.power_dropped = true;
+  }
+  refresh.power_low = !panel_power_good;
+  refresh.last_poll_ms = now;
+  if (now - refresh.last_battery_ms >= BATTERY_INTERVAL_MS) {
+    refresh.last_battery_ms = now;
+    readBatteryMv();
+  }
+}
+
+void drawWatchRefreshEnd(void) {
+  refresh.duration_ms = millis() - refresh.start_ms;
+  refresh.active = false;
+}
+
+static void reportDraw(void) {
+  refresh.battery_after_mv = readBatteryMv();
+  const char *result = !refresh.started ? "skipped" : refresh.power_dropped ? "power_drop" : "ok";
+  String text = String("panel_draw=") + result + ", panel_mode=" + (unfinished_draw.fast ? "fast" : "full") +
+                ", panel_usb=" + (expander1.read1(EXP1_CHARGER_pg) == LOW ? 1 : 0);
+  if (refresh.started) text += ", panel_refresh_ms=" + String(refresh.duration_ms);
+  if (refresh.power_dropped) {
+    text += ", panel_drop_ms=" + String(refresh.drop_ms) + ", panel_low_ms=" + String(refresh.low_ms);
+  }
+  if (refresh.battery_before_mv) text += ", panel_battery_before_mv=" + String(refresh.battery_before_mv);
+  if (refresh.battery_min_mv) text += ", panel_battery_min_mv=" + String(refresh.battery_min_mv);
+  if (refresh.battery_after_mv) text += ", panel_battery_after_mv=" + String(refresh.battery_after_mv);
+  strlcpy(draw_report, text.c_str(), sizeof(draw_report));
+  if (!refresh.started || refresh.power_dropped) Log_error("Display update failed: %s", draw_report);
 }
 
 void drawWatchEnd(void) {
   Preferences prefs;
   if (prefs.begin(PREFERENCES_NAMESPACE, false)) prefs.remove(UNFINISHED_DRAW_KEY);
   prefs.end();
+  reportDraw();
 }
 
 void drawWatchCheck(void) {
@@ -76,17 +153,21 @@ void drawWatchCheck(void) {
   if (prefs.begin(PREFERENCES_NAMESPACE, false) && prefs.isKey(UNFINISHED_DRAW_KEY)) {
     UnfinishedDraw draw = {};
     prefs.getBytes(UNFINISHED_DRAW_KEY, &draw, sizeof(draw));
-    snprintf(report, sizeof(report),
+    snprintf(interrupted_report, sizeof(interrupted_report),
              "draw_interrupted=\"%s\", draw_stage=%s, draw_mode=%s, draw_battery_mv=%u, draw_usb=%u, "
              "draw_boot_battery_mv=%u",
              resetReason().c_str(), draw.panel_on ? "refresh" : "load", draw.fast ? "fast" : "full", draw.battery_mv,
              draw.usb, batteryRead().voltage_mV);
-    Log_error("Display update interrupted: %s", report);
+    Log_error("Display update interrupted: %s", interrupted_report);
     prefs.remove(UNFINISHED_DRAW_KEY);
   }
   prefs.end();
 }
 
-String drawWatchDiagnostics(void) { return report; }
+String drawWatchDiagnostics(void) {
+  String text = interrupted_report;
+  if (interrupted_report[0] && draw_report[0]) text += ", ";
+  return text + draw_report;
+}
 
-void drawWatchReported(void) { report[0] = '\0'; }
+void drawWatchReported(void) { interrupted_report[0] = draw_report[0] = '\0'; }

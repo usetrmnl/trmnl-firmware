@@ -471,9 +471,11 @@ void epdCheckBusyHigh(void) {
   int elapsed = 0;
   while (!(!digitalRead(EPD_BUSY))) // added invertion because Hardware FIX mosfet
   {
-    if (!digitalRead(PMIC_PG)) {
+    bool panelPowerGood = digitalRead(PMIC_PG);
+    if (!panelPowerGood) {
       pgWasGood = 0; // no printf here, epdDisplay() reports this once at the end
     }
+    drawWatchPoll(panelPowerGood);
 
     delay(1);
     elapsed++;
@@ -786,6 +788,7 @@ void epdDisplay(int iRefreshMode) {
   FrameLEDSet(LED_WHITE, 128); // White to indicate the EPD is active
   if (enablePmic() == DONE) {
     pgWasGood = 1; // reset before tracking PMIC_PG across the busy-wait loops below
+    drawWatchRefreshBegin();
 
     Log_info("Write PON\n");
     epdSetCsAll(GPIO_LOW);
@@ -806,6 +809,7 @@ void epdDisplay(int iRefreshMode) {
     delay(30);
     epdWrite(EPD_CMD_DRF, DRF_V, sizeof(DRF_V));
     epdCheckBusyHigh();
+    drawWatchRefreshEnd();
     epdSetCsAll(GPIO_HIGH);
 
     Log_info("Write POF\n");
