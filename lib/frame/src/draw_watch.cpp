@@ -7,12 +7,15 @@
 #include "TCA9555.h"
 #include "battery.h"
 #include "pindefine.h"
+#include "pmic.h"
+#include "status.h"
 
 extern TCA9555 expander1;
 
 static const char *const PREFERENCES_NAMESPACE = "data";
 static const char *const UNFINISHED_DRAW_KEY = "unfinished_draw";
 static const uint32_t BATTERY_INTERVAL_MS = 1000;
+static const uint8_t PMIC_REGISTERS[] = {0x1D, 0x1E}; // undocumented in our code; possibly fault status
 
 struct UnfinishedDraw {
   uint16_t battery_mv;
@@ -36,14 +39,19 @@ struct Refresh {
   uint32_t drop_ms; // first drop
   uint32_t low_ms;  // total over all drops
   uint16_t battery_before_mv;
-  uint16_t battery_min_mv;
+  uint16_t battery_min_mv; // during the refresh
+  int16_t battery_min_ma;
+  uint32_t battery_min_ms;
   uint16_t battery_after_mv;
+  uint16_t battery_fail_mv; // when the panel power dropped or did not come on
+  int16_t battery_fail_ma;
+  int16_t pmic[sizeof(PMIC_REGISTERS)]; // -1 when not read
 };
 
 static Refresh refresh;
 
 RTC_DATA_ATTR static char interrupted_report[192] = {0};
-RTC_DATA_ATTR static char draw_report[256] = {0};
+RTC_DATA_ATTR static char draw_report[448] = {0};
 
 static void saveUnfinishedDraw(void) {
   Preferences prefs;
@@ -78,13 +86,28 @@ static String resetReason(void) {
 
 static uint16_t readBatteryMv(void) {
   BatteryStatus battery = batteryRead();
-  uint16_t mv = battery.valid ? battery.voltage_mV : 0;
-  if (mv && (!refresh.battery_min_mv || mv < refresh.battery_min_mv)) refresh.battery_min_mv = mv;
-  return mv;
+  return battery.valid ? battery.voltage_mV : 0;
+}
+
+static void readPmic(void) {
+  for (size_t i = 0; i < sizeof(PMIC_REGISTERS); i++) {
+    uint8_t value;
+    if (readPmicRegister(PMIC_REGISTERS[i], &value, 1) == DONE) refresh.pmic[i] = value;
+  }
+}
+
+static void recordFailure(void) {
+  readPmic(); // first: the fault may clear
+  BatteryStatus battery = batteryRead();
+  if (!battery.valid) return;
+  refresh.battery_fail_mv = battery.voltage_mV;
+  refresh.battery_fail_ma = battery.current_mA;
 }
 
 void drawWatchBegin(bool fast) {
   refresh = {};
+  for (int16_t &value : refresh.pmic)
+    value = -1;
   BatteryStatus battery = batteryRead();
   unfinished_draw = {};
   unfinished_draw.battery_mv = battery.voltage_mV;
@@ -107,23 +130,32 @@ void drawWatchRefreshBegin(void) {
 void drawWatchPoll(bool panel_power_good) {
   if (!refresh.active) return;
   uint32_t now = millis() - refresh.start_ms;
-  if (!panel_power_good) {
-    if (!refresh.power_dropped) refresh.drop_ms = now;
-    if (refresh.power_low) refresh.low_ms += now - refresh.last_poll_ms;
+  if (!panel_power_good && refresh.power_low) refresh.low_ms += now - refresh.last_poll_ms;
+  if (!panel_power_good && !refresh.power_dropped) {
     refresh.power_dropped = true;
+    refresh.drop_ms = now;
+    recordFailure();
   }
   refresh.power_low = !panel_power_good;
   refresh.last_poll_ms = now;
   if (now - refresh.last_battery_ms >= BATTERY_INTERVAL_MS) {
     refresh.last_battery_ms = now;
-    readBatteryMv();
+    BatteryStatus battery = batteryRead();
+    if (battery.valid && (!refresh.battery_min_mv || battery.voltage_mV < refresh.battery_min_mv)) {
+      refresh.battery_min_mv = battery.voltage_mV;
+      refresh.battery_min_ma = battery.current_mA;
+      refresh.battery_min_ms = now;
+    }
   }
 }
 
 void drawWatchRefreshEnd(void) {
   refresh.duration_ms = millis() - refresh.start_ms;
   refresh.active = false;
+  if (!refresh.power_dropped) readPmic(); // to compare with the failures
 }
+
+void drawWatchPanelFailed(void) { recordFailure(); }
 
 static void reportDraw(void) {
   refresh.battery_after_mv = readBatteryMv();
@@ -135,8 +167,21 @@ static void reportDraw(void) {
     text += ", panel_drop_ms=" + String(refresh.drop_ms) + ", panel_low_ms=" + String(refresh.low_ms);
   }
   if (refresh.battery_before_mv) text += ", panel_battery_before_mv=" + String(refresh.battery_before_mv);
-  if (refresh.battery_min_mv) text += ", panel_battery_min_mv=" + String(refresh.battery_min_mv);
+  if (refresh.battery_min_mv) {
+    text += ", panel_battery_min_mv=" + String(refresh.battery_min_mv) +
+            ", panel_battery_min_ma=" + String(refresh.battery_min_ma) +
+            ", panel_battery_min_ms=" + String(refresh.battery_min_ms);
+  }
+  if (refresh.battery_fail_mv) {
+    text += ", panel_battery_fail_mv=" + String(refresh.battery_fail_mv) +
+            ", panel_battery_fail_ma=" + String(refresh.battery_fail_ma);
+  }
   if (refresh.battery_after_mv) text += ", panel_battery_after_mv=" + String(refresh.battery_after_mv);
+  for (size_t i = 0; i < sizeof(PMIC_REGISTERS); i++) {
+    char member[32];
+    snprintf(member, sizeof(member), ", panel_pmic_%02x=\"0x%02X\"", PMIC_REGISTERS[i], refresh.pmic[i]);
+    if (refresh.pmic[i] >= 0) text += member;
+  }
   strlcpy(draw_report, text.c_str(), sizeof(draw_report));
   if (!refresh.started || refresh.power_dropped) Log_error("Display update failed: %s", draw_report);
 }
