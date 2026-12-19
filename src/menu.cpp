@@ -15,6 +15,7 @@
 #include <epd_driver.h>
 #include <epd_panel_rev.h>
 #include <globals.h>
+#include <home_assistant.h>
 #include <power.h>
 #include <qa.h>
 #include <refresh_interval.h>
@@ -685,6 +686,9 @@ static void menu_shut_down(void) {
 enum menu_screen_t {
   MENU_SCREEN_MAIN,
   MENU_SCREEN_SPECIAL,
+#ifdef BOARD_TRMNL_X
+  MENU_SCREEN_HOME_ASSISTANT,
+#endif
   MENU_SCREEN_SETTINGS,
   MENU_SCREEN_DIAGNOSTICS,
   MENU_SCREEN_PORTAL,
@@ -696,17 +700,44 @@ enum menu_outcome_t {
   MENU_OUTCOME_NEXT_SCREEN,
   MENU_OUTCOME_PREVIOUS_SCREEN,
   MENU_OUTCOME_SPECIAL_FUNCTION,
+#ifdef BOARD_TRMNL_X
+  MENU_OUTCOME_WEBHOOK,
+#endif
   MENU_OUTCOME_PORTAL,
   MENU_OUTCOME_SHUT_DOWN,
   MENU_OUTCOME_CLOSE, // Close on the main menu, or a timeout on any screen
 };
 
+#ifdef BOARD_TRMNL_X
+// The webhooks as the open menu lists them, and the one chosen
+static webhook_t menu_webhooks[WEBHOOK_MAX];
+static int menu_webhook_count = 0;
+static int menu_webhook_chosen = 0;
+#endif
+
 // Runs the menu screens until one ends the menu. Sets *function for MENU_OUTCOME_SPECIAL_FUNCTION.
 static menu_outcome_t run_menu_screens(SPECIAL_FUNCTION *function) {
-  const char *special_labels[SPECIAL_MENU_COUNT];
+  // One longer than the functions, for the Home Assistant submenu
+  const char *special_labels[SPECIAL_MENU_COUNT + 1];
   for (int i = 0; i < SPECIAL_MENU_COUNT; i++) {
     special_labels[i] = special_menu_items[i].label;
   }
+  int special_count = SPECIAL_MENU_COUNT;
+
+#ifdef BOARD_TRMNL_X
+  // Home Assistant goes before Back, once the portal has added a webhook
+  const int home_assistant_item = SPECIAL_MENU_COUNT - 1;
+  const char *webhook_labels[WEBHOOK_MAX + 1];
+  menu_webhook_count = webhooks_load(menu_webhooks);
+  if (menu_webhook_count > 0) {
+    special_labels[home_assistant_item] = "Home Assistant...";
+    special_labels[special_count++] = special_menu_items[home_assistant_item].label;
+  }
+  for (int i = 0; i < menu_webhook_count; i++) {
+    webhook_labels[i] = menu_webhooks[i].name;
+  }
+  webhook_labels[menu_webhook_count] = "Back";
+#endif
 
   // The main menu's items: the tutorial's only if the control scheme has one
   const char *main_labels[MAIN_MENU_COUNT];
@@ -745,8 +776,17 @@ static menu_outcome_t run_menu_screens(SPECIAL_FUNCTION *function) {
       break;
     }
     case MENU_SCREEN_SPECIAL: {
-      int item = run_menu_screen(special_labels, SPECIAL_MENU_COUNT, true);
+      int item = run_menu_screen(special_labels, special_count, true);
       if (item < 0) return MENU_OUTCOME_CLOSE;
+#ifdef BOARD_TRMNL_X
+      if (menu_webhook_count > 0) {
+        if (item == home_assistant_item) {
+          screen = MENU_SCREEN_HOME_ASSISTANT;
+          break;
+        }
+        if (item > home_assistant_item) item--; // Back, moved down by it
+      }
+#endif
       if (special_menu_items[item].function == SF_NONE) { // Back
         screen = MENU_SCREEN_MAIN;
         break;
@@ -754,6 +794,18 @@ static menu_outcome_t run_menu_screens(SPECIAL_FUNCTION *function) {
       *function = special_menu_items[item].function;
       return MENU_OUTCOME_SPECIAL_FUNCTION;
     }
+#ifdef BOARD_TRMNL_X
+    case MENU_SCREEN_HOME_ASSISTANT: {
+      int item = run_menu_screen(webhook_labels, menu_webhook_count + 1, true);
+      if (item < 0) return MENU_OUTCOME_CLOSE;
+      if (item == menu_webhook_count) { // Back
+        screen = MENU_SCREEN_SPECIAL;
+        break;
+      }
+      menu_webhook_chosen = item;
+      return MENU_OUTCOME_WEBHOOK;
+    }
+#endif
     case MENU_SCREEN_SETTINGS: {
       int item = run_menu_screen(settings_menu_labels, SETTINGS_MENU_COUNT, true);
       switch (item) {
@@ -854,6 +906,11 @@ bool menu_open(const menu_controls_t &controls) {
     special_function = function;
     special_function_chosen = true;
     break;
+#ifdef BOARD_TRMNL_X
+  case MENU_OUTCOME_WEBHOOK:
+    home_assistant_queue(&menu_webhooks[menu_webhook_chosen]); // sent once the wake is online
+    break;
+#endif
   case MENU_OUTCOME_PORTAL:
     // The rest of the wake opens the portal; the saved networks and the pairing are kept
     Log_info("Opening the settings portal from the menu");
