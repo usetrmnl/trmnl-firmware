@@ -41,6 +41,15 @@ module Golden
     # the 960x540 FastEPD panels: Inter_18 at the OG's rows (the centred logo runs into them)
     "TRMNL_X_PAPERS3" => { "api_unable_to_connect.png" => [0, 304, 960, 144] },
     "TRMNL_X_LILYGO_T5PRO" => { "api_unable_to_connect.png" => [0, 304, 960, 144] },
+    # the 1200x1600 panel: the version line is at y = 160, left of the QR code
+    "seeed_reTerminal_E1004" => {
+      "setup_screen_body.png" => [0, 200, 1200, 1400],
+      "setup_screen_top_right.png" => [480, 0, 720, 200],
+      # 'Connect your phone or computer to:' / '"TRMNL-000001" Wi-Fi'
+      "setup_ssid_line.png" => [340, 1534, 520, 40],
+      # "Wi-Fi connected, but can't connect to the API.", and the QR code at the OG's x
+      "wifi_internal_error.png" => [400, 320, 400, 96]
+    },
     # 400x600: the centred logo runs into the text too
     "m5_paper_color" => { "api_unable_to_connect.png" => [0, 304, 400, 96] }
   }.freeze
