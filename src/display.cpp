@@ -100,7 +100,9 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   }
 #endif
 #ifdef BOARD_TRMNL_FRAME
-  FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
+  if (!FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL)) {
+    DisplayedImage::fail(); // redraw on the next wake
+  }
 #else
   // Without a fast mode, bb_epaper would skip the init sequence, which also turns the panel's power back on
   if (refreshMode == REFRESH_FAST && !bbep.hasFastRefresh()) refreshMode = REFRESH_FULL;
