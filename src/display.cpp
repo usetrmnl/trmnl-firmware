@@ -105,6 +105,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   // Without a fast mode, bb_epaper would skip the init sequence, which also turns the panel's power back on
   if (refreshMode == REFRESH_FAST && !bbep.hasFastRefresh()) refreshMode = REFRESH_FULL;
   if (writePlane) {
+    Log_info("Writing memory plane to EPD");
     bbep.writePlane(plane, false, refreshMode);
   }
   if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
@@ -113,6 +114,7 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
   } else if (refreshMode == REFRESH_PARTIAL) {
     Log_info("Have valid previous image in EPD memory, doing partial refresh");
   }
+  Log_info("bbep.refresh() with mode %d", refreshMode);
   bbep.refresh(refreshMode, wait);
     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
   bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
