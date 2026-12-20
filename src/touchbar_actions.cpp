@@ -155,10 +155,12 @@ static void touchbar_locked_wake(void) {
   show_last_image_and_sleep();
 }
 
-// 20 taps in 4 h likely mean the bar is touching itself, some only every 5-10 minutes.
+// 20 taps in 4 h likely mean the bar is touching itself, some only every 5-10 minutes; so do 10 in 90 s.
 // A recalibration, as on a reset, stops it for a while.
 #define TOUCHBAR_RECALIBRATION_TAPS     20
 #define TOUCHBAR_RECALIBRATION_WINDOW_S (4 * 3600)
+#define TOUCHBAR_BURST_TAPS             10
+#define TOUCHBAR_BURST_WINDOW_S         90
 #define TOUCHBAR_RELEASE_WAIT_MS        2000 // a bar touching itself may never let go
 
 // RTC memory, so taps count across deep sleeps: when each of the taps before this one came, oldest at next_tap_slot
@@ -179,18 +181,19 @@ static void wait_for_touchbar_release(void) {
 
 static void count_tap_and_recalibrate_if_too_many(void) {
   const uint32_t now_s = esp_rtc_get_time_us() / 1000000;
+  const uint8_t slots = TOUCHBAR_RECALIBRATION_TAPS - 1;
   const uint32_t oldest_s = earlier_tap_times_s[next_tap_slot];
-  earlier_tap_times_s[next_tap_slot] = now_s;
-  next_tap_slot = (next_tap_slot + 1) % (TOUCHBAR_RECALIBRATION_TAPS - 1);
-  if (recorded_taps < TOUCHBAR_RECALIBRATION_TAPS - 1) {
-    recorded_taps++;
-    return;
-  }
+  const uint32_t burst_start_s = earlier_tap_times_s[(next_tap_slot + slots - (TOUCHBAR_BURST_TAPS - 1)) % slots];
+  const bool burst = recorded_taps >= TOUCHBAR_BURST_TAPS - 1 && now_s - burst_start_s < TOUCHBAR_BURST_WINDOW_S;
   // The RTC clock restarts on power-on: an older time from before it underflows and never counts
-  if (now_s - oldest_s >= TOUCHBAR_RECALIBRATION_WINDOW_S) return;
+  const bool too_many = recorded_taps == slots && now_s - oldest_s < TOUCHBAR_RECALIBRATION_WINDOW_S;
+  earlier_tap_times_s[next_tap_slot] = now_s;
+  next_tap_slot = (next_tap_slot + 1) % slots;
+  if (recorded_taps < slots) recorded_taps++;
+  if (!burst && !too_many) return;
 
-  Log_error("Touch bar: %d taps in %u s - recalibrating. %s", TOUCHBAR_RECALIBRATION_TAPS, (unsigned)(now_s - oldest_s),
-            iqs323_task_read_diagnostics().c_str());
+  Log_error("Touch bar: %d taps in %u s - recalibrating. %s", burst ? TOUCHBAR_BURST_TAPS : TOUCHBAR_RECALIBRATION_TAPS,
+            (unsigned)(now_s - (burst ? burst_start_s : oldest_s)), iqs323_task_read_diagnostics().c_str());
   wait_for_touchbar_release();
   iqs323_task_reinit();
   recorded_taps = 0;

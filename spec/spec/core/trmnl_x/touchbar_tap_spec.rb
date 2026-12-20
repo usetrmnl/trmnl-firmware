@@ -280,6 +280,7 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
           dev.mock.next_request("/api/display", timeout: 15) { s.touch("right", ms: n == 18 ? 1000 : 150) }
           s.wait(console: /display_show_image end/, since:, timeout: 15)
           s.wait(display_idle: true, settle_ms: 300, timeout: 15)
+          s.pass(10) # 10 taps in 90 s recalibrate too, so these come slower than that
         end
         s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
         before_reinit = s.console(c).take_while { !_1.include?("IQS323 Task: Reinit requested") }
@@ -324,11 +325,11 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         s.wait(console: /Back button tapped/, since: c, timeout: 90)
         s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
         s.set_faults(touch_bar_drift: { zone: 0, every_ms: 500 })
-        s.wait(console: /Touch bar: 20 taps in/, since: c, timeout: 120)
+        s.wait(console: /Touch bar: \d+ taps in/, since: c, timeout: 120)
         s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
         s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
 
-        errors = s.console(c).grep(/^E: .*Touch bar: 20 taps in/)
+        errors = s.console(c).grep(/^E: .*Touch bar: \d+ taps in/)
         expect(errors.size).to eq(1)
         expect(s.status["boot_count"] - boots).to eq(2)
         fetches = dev.mock.requests.drop(n).select { _1.path == "/api/display" }
@@ -339,6 +340,26 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
         expect(st["state"]).to eq("deep_sleep")
         expect(st["boot_count"] - boots).to eq(2)
         expect(dev.mock.paths.drop(fetched)).to eq([])
+      end
+    end
+
+    # Awake taps 6 s apart take about 2 minutes to reach 20 taps, and each one keeps the X awake and
+    # fetching; 10 taps in 90 s recalibrate the bar sooner. Prod storms: 10 s apart, people: never 10 in 60 s.
+    it "recalibrates a bar that taps itself every few seconds after 10 taps in 90 seconds" do
+      boot_two_images do |s|
+        c = s.status["console_total"]
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 6000 })
+        s.wait(console: /Touch bar: \d+ taps in/, since: c, timeout: 180)
+        s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
+        s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
+
+        errors = s.console(c).grep(/^E: .*Touch bar: \d+ taps in \d+ s - recalibrating/)
+        expect(errors.size).to eq(1)
+        expect(errors.first).to match(/Touch bar: 10 taps in (\d+) s/)
+        expect(Regexp.last_match(1).to_i).to be < 90
+        lines = s.console(c)
+        taps_before = lines.first(lines.index { _1.include?("Touch bar: 10 taps in") }).grep(/Back button tapped/)
+        expect(taps_before.size).to eq(9)
       end
     end
 
