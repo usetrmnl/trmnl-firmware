@@ -313,54 +313,10 @@ https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse) {
       case SF_REWIND: {
         String action = apiResponse.action;
         if (action.equals("rewind")) {
+          // No screen to go back to; downloadAndShow() redraws the cached one over the loading screen
           status = false;
           result = HTTPS_SUCCESS;
           Log.info("%s [%d]: rewind success\r\n", __FILE__, __LINE__);
-
-          bool image_reverse = false;
-          bool file_check_bmp = true;
-          image_err_e image_proccess_response = PNG_WRONG_FORMAT;
-          bmp_err_e bmp_proccess_response = BMP_NOT_BMP;
-
-          String last_dot_file = filesystem_file_exists("/last.bmp") ? "/last.bmp" : "/last.png";
-          if (last_dot_file == "/last.bmp") {
-            Log.info("Rewind BMP\n\r");
-            buffer = (uint8_t *)malloc(DISPLAY_BMP_IMAGE_SIZE);
-            file_check_bmp = filesystem_read_from_file(last_dot_file.c_str(), buffer, DISPLAY_BMP_IMAGE_SIZE);
-            bmp_proccess_response = parseBMPHeader(buffer, image_reverse);
-          } else if (last_dot_file == "/last.png") {
-            Log.info("Rewind PNG\n\r");
-            buffer = display_read_file(last_dot_file.c_str(), &file_size);
-            // NULL without a previous image: nothing to show
-            image_proccess_response = buffer ? PNG_NO_ERR : PNG_WRONG_FORMAT;
-          }
-
-          if (file_check_bmp) {
-            switch (image_proccess_response) {
-            case PNG_NO_ERR: {
-              Log.info("Showing image\n\r");
-              display_show_image(buffer, file_size, true);
-              need_to_refresh_display = 1;
-            } break;
-            default: {
-            } break;
-            }
-            switch (bmp_proccess_response) {
-            case BMP_NO_ERR: {
-              Log.info("Showing image\n\r");
-              display_show_image(buffer, DISPLAY_BMP_IMAGE_SIZE, true);
-              need_to_refresh_display = 1;
-            } break;
-            default: {
-            } break;
-            }
-          } else {
-            if (buffer) {
-              free(buffer);
-              buffer = nullptr;
-            }
-            showMessageWithLogo(MSG_FORMAT_ERROR);
-          }
         } else if (action.equals("guest_mode") && apiResponse.image_url.length() > 0) {
           // Server returned previous screen, or a guest-mode screen; attempt to display from cache
           Log_info("Rewind: server sent the previous screen %s", apiResponse.filename.c_str());
