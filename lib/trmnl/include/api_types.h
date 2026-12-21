@@ -34,6 +34,7 @@ struct ApiDisplayResponse {
   bool update_firmware;
   bool maximum_compatibility;
   String firmware_url;
+  uint32_t force_update_requested_at; // unix time, 0 = none; see otaForceDue()
   uint64_t refresh_rate;
   uint32_t temp_profile;
   bool missing_clock_fix; // TRMNL X: drive the right edge columns (FastEPD enableClockFix)

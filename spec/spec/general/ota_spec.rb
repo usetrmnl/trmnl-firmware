@@ -42,6 +42,26 @@ General.describe "OTA updates" do
       end
     end
 
+    it "retries a failed update within a day once for each new force_update_requested_at" do
+      m = dev.mock
+      offer = { image: "default", refresh_rate: 300, update_firmware: true,
+                firmware_url: "#{m.device_url}/missing.bin" }
+      m.display = offer
+      dev.boot do |s|
+        expect_to_keep_running_the_old_firmware(s, "/missing.bin")
+        # [the request, whether the device tries the update]
+        [[1_797_861_600, true], [1_797_861_600, false], [1_797_861_601, true]].each do |requested_at, tries|
+          m.display = offer.merge(force_update_requested_at: requested_at)
+          n = m.cursor
+          s.wake
+          m.wait_for_request("/api/display", after: n, timeout: 20)
+          m.wait_for_request("/missing.bin", after: n, timeout: 20) if tries
+          s.wait_for_deep_sleep(timeout: 20)
+          expect(m.paths.drop(n).count("/missing.bin")).to eq(tries ? 1 : 0)
+        end
+      end
+    end
+
     # The failure message covers the screen; an answer that hasn't changed must still redraw it.
     def expect_a_redraw_on_the_next_wake(answer)
       m = dev.mock

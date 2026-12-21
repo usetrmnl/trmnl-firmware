@@ -84,6 +84,20 @@ void test_parseResponse_apiDisplay_power_good_timeout_defaults_to_zero(void) {
   TEST_ASSERT_EQUAL_UINT32(0, parseResponse_apiDisplay(input).power_good_timeout);
 }
 
+void test_parseResponse_apiDisplay_reads_force_update_requested_at(void) {
+  String input = "{\"status\":0,\"force_update_requested_at\":1797861600}";
+
+  TEST_ASSERT_EQUAL_UINT32(1797861600, parseResponse_apiDisplay(input).force_update_requested_at);
+}
+
+void test_parseResponse_apiDisplay_force_update_requested_at_defaults_to_zero(void) {
+  String missing = "{\"status\":0}";
+  String null_value = "{\"status\":0,\"force_update_requested_at\":null}";
+
+  TEST_ASSERT_EQUAL_UINT32(0, parseResponse_apiDisplay(missing).force_update_requested_at);
+  TEST_ASSERT_EQUAL_UINT32(0, parseResponse_apiDisplay(null_value).force_update_requested_at);
+}
+
 void test_parseResponse_apiDisplay_reads_features(void) {
   String input = "{\"status\":0,\"features\":[\"canary\",\"not_a_flag\"]}";
 
@@ -129,6 +143,8 @@ void process() {
   RUN_TEST(test_parseResponse_apiDisplay_missing_fields);
   RUN_TEST(test_parseResponse_apiDisplay_reads_power_good_timeout);
   RUN_TEST(test_parseResponse_apiDisplay_power_good_timeout_defaults_to_zero);
+  RUN_TEST(test_parseResponse_apiDisplay_reads_force_update_requested_at);
+  RUN_TEST(test_parseResponse_apiDisplay_force_update_requested_at_defaults_to_zero);
   RUN_TEST(test_parseResponse_apiDisplay_reads_features);
   RUN_TEST(test_parseResponse_apiDisplay_reads_empty_features);
   RUN_TEST(test_parseResponse_apiDisplay_features_absent);

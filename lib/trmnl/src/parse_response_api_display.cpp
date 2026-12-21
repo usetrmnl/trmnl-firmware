@@ -22,6 +22,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
         .update_firmware = false,
         .maximum_compatibility = false,
         .firmware_url = "",
+        .force_update_requested_at = 0,
         .refresh_rate = 0,
         .temp_profile = 0,
         .missing_clock_fix = false,
@@ -53,6 +54,7 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       // server doesn't return this flag if device.firmware_version <= 1.6.2
       .maximum_compatibility = doc["maximum_compatibility"] | false,
       .firmware_url = doc["firmware_url"] | "",
+      .force_update_requested_at = doc["force_update_requested_at"] | 0u,
       .refresh_rate = doc["refresh_rate"],
       .temp_profile = u32TP,
       .missing_clock_fix = doc["missing_clock_fix"] | false,

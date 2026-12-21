@@ -70,7 +70,8 @@ void resetIfRequested(https_request_err_e request_result) {
 void updateFirmwareIfDue(void) {
   // OTA update checking
   if (firmwareUpdateService.isUpdateDue(apiDisplayResult.response.update_firmware,
-                                        apiDisplayResult.response.firmware_url)) {
+                                        apiDisplayResult.response.firmware_url,
+                                        apiDisplayResult.response.force_update_requested_at)) {
     showMessageWithLogo(FW_UPDATE);
     FirmwareUpdateResult firmwareUpdateResult = firmwareUpdateService.performUpdate();
     if (firmwareUpdateResult.updated) {

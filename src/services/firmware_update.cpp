@@ -40,7 +40,8 @@ FirmwareUpdateService::FirmwareUpdateService(Persistence &persistence, Clock &cl
     : _persistence(persistence), _clock(clock), _wifiConnectionRssiThreshold(wifiConnectionRssiThreshold),
       _firmwareUrl{0} {}
 
-bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firmware_url) {
+bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firmware_url,
+                                        uint32_t force_update_requested_at) {
   Log_info("%s [%d]: update_firmware: %d\r\n", __FILE__, __LINE__, update_firmware);
   if (!update_firmware) return false;
 
@@ -53,8 +54,15 @@ bool FirmwareUpdateService::isUpdateDue(bool update_firmware, const String &firm
   firmware_url.toCharArray(_firmwareUrl, sizeof(_firmwareUrl));
   Log_info("%s [%d]: firmware_url: %s\r\n", __FILE__, __LINE__, _firmwareUrl);
 
+  _forceUpdateRequestedAt = force_update_requested_at;
+  if (otaForceDue(_forceUpdateRequestedAt, otaLastForceRequest(_persistence))) {
+    Log_info("%s [%d]: Server forced the update (requested at %u), proceeding with download...\r\n", __FILE__, __LINE__,
+             (unsigned)_forceUpdateRequestedAt);
+    return true;
+  }
+
   uint32_t now = _clock.getTime();
-  if (!otaAttemptDue(now, otaLastAttempt(_persistence))) {
+  if (!otaAttemptDue(now, otaLastAttempt(_persistence), _forceUpdateRequestedAt != 0)) {
     Log_info("%s [%d]: Last OTA attempt was < 24h ago, skipping...\r\n", __FILE__, __LINE__);
     return false;
   }
@@ -177,6 +185,9 @@ bool FirmwareUpdateService::performFirmwareUpdate() {
 FirmwareUpdateResult FirmwareUpdateService::performUpdate() {
   _failureMessage = NONE;
   FirmwareUpdateResult result;
+
+  // Before the attempt, so a crash or brownout during it can't force it again on every wake
+  otaRecordForceRequest(_persistence, _forceUpdateRequestedAt);
 
   uint32_t now = _clock.getTime();
   if (!performFirmwareUpdate()) {
