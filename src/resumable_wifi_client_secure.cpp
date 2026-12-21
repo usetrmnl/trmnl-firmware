@@ -150,7 +150,12 @@ int ResumableWiFiClientSecure::connect(IPAddress ip, uint16_t port) { return con
 
 int ResumableWiFiClientSecure::connect(const char *host, uint16_t port) {
   IPAddress address;
-  if (!WiFi.hostByName(host, address)) return 0;
+  if (WiFi.hostByName(host, address) != 1) return 0; // a failed lookup returns an error code on core 3.x, not 0
+  // DNS filters answer 0.0.0.0 to block a name, and an IPv6 address converts to 0 (rwcs_start is IPv4 only).
+  if ((uint32_t)address == 0) {
+    log_e("DNS answered %s for %s: not a usable IPv4 address", address.toString().c_str(), host);
+    return 0;
+  }
   return connectResumable(address, port, host);
 }
 
