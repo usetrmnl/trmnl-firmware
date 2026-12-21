@@ -13,8 +13,17 @@ HttpHeaderList buildDisplayHeaders(const ApiDisplayInputs &inputs) {
   if (inputs.chargingStatus != ChargingStatus::UNKNOWN)
     headers.push_back({"Battery-Charging", String(inputs.chargingStatus == ChargingStatus::CHARGING ? "1" : "0")});
 
-  if (inputs.usbStatus != UsbStatus::UNKNOWN)
+  if (inputs.usbStatus != UsbStatus::UNKNOWN) {
     headers.push_back({"USB-Connected", inputs.usbStatus == UsbStatus::CONNECTED ? "true" : "false"});
+  } else if (inputs.model == "og") {
+    // The original OG can read the supply rail on GPIO 3. One unit measured 4.70-4.71 V on USB and
+    // 4.16 V on battery. Leave the gap and implausible readings unclassified. This is a hint for
+    // servers only, never a charger status or a power-good signal for device power management.
+    if (inputs.batteryVoltage >= 4.50f && inputs.batteryVoltage <= 5.25f)
+      headers.push_back({"USB-Connected-Estimate", "true"});
+    else if (inputs.batteryVoltage >= 3.00f && inputs.batteryVoltage <= 4.25f)
+      headers.push_back({"USB-Connected-Estimate", "false"});
+  }
 
 #ifdef BOARD_TRMNL_X
   headers.push_back({"Battery-Count", String(inputs.batteryCount)});
