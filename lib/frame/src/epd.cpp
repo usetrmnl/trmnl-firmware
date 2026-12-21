@@ -821,6 +821,7 @@ void epdDisplay(int iRefreshMode) {
     }
   } else {
     Log_error("PMIC enable failed - skipping display refresh.\n");
+    drawWatchPanelFailed();
   }
 
   Log_info("Turn off PMIC.\n");
