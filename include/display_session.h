@@ -7,8 +7,7 @@
 
 /**
  * Apply ApiDisplayResponse to session flags (status, filename, refresh rate,
- * special functions, reset/firmware). May load local images for SF_REWIND /
- * SF_SEND_TO_ME.
+ * special functions, reset/firmware). May load a local image for SF_SEND_TO_ME.
  */
 https_request_err_e handleApiDisplayResponse(ApiDisplayResponse &apiResponse);
 
