@@ -58,7 +58,7 @@ namespace {
     JsonArray webhooks = doc["webhooks"].to<JsonArray>();
     for (int i = 0; i < count; i++) {
       String url = list[i].url;
-      const int path = url.indexOf('/', 7); // after http://
+      const int path = url.indexOf('/', url.indexOf("://") + 3); // the first after the scheme
       JsonObject webhook = webhooks.add<JsonObject>();
       webhook["name"] = list[i].name;
       webhook["host"] = path < 0 ? url : url.substring(0, path);

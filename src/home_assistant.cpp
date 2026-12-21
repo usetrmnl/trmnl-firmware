@@ -4,6 +4,7 @@
 
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <WifiCaptive.h>
 #include <globals.h>
 #include <modem.h>
@@ -41,10 +42,17 @@ bool home_assistant_send_pending(void) {
     return true;
   }
 
+  // https is encrypted but the certificate isn't checked: local servers are often self-signed.
+  // Declared before http, which uses the client until it is destroyed.
+  WiFiClient plain_client;
+  WiFiClientSecure secure_client;
+  secure_client.setInsecure();
+  const bool is_https = strncmp(pending_webhook.url, "https://", 8) == 0;
+
   HTTPClient http;
   http.setConnectTimeout(HOME_ASSISTANT_TIMEOUT_MS);
   http.setTimeout(HOME_ASSISTANT_TIMEOUT_MS);
-  if (!http.begin(pending_webhook.url)) {
+  if (!http.begin(is_https ? secure_client : plain_client, pending_webhook.url)) {
     Log_error("Home Assistant: '%s' has an invalid URL", name);
     return true;
   }

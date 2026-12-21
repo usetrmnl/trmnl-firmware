@@ -16,7 +16,7 @@ typedef struct {
 int webhooks_load(webhook_t *list);
 
 // False if the list is full, or the name or URL isn't acceptable: the name printable ASCII (the
-// menu's fonts), the URL starting with http://
+// menu's fonts), the URL starting with http:// or https://
 bool webhooks_add(const char *name, const char *url);
 
 // Removes the webhook at index if it has that name, so a stale page can't remove another

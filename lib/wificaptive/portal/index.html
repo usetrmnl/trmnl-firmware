@@ -1522,7 +1522,7 @@
     }
 
     // ---- Home Assistant webhooks ---------------------------------------------
-    var WEBHOOK_ERROR = 'Enter a name (English letters, up to 20) and a URL starting with http://';
+    var WEBHOOK_ERROR = 'Enter a name (English letters, up to 20) and a URL starting with http:// or https://';
 
     function loadWebhooks() {
       return api('/webhooks').then(function (json) {
@@ -1555,7 +1555,7 @@
       hideMsgs();
       var name = $('webhookName').value.trim();
       var url = $('webhookUrl').value.trim();
-      if (!/^[ -~]{1,20}$/.test(name) || !/^http:\/\/\S+$/.test(url) || url.length > 200) {
+      if (!/^[ -~]{1,20}$/.test(name) || !/^https?:\/\/\S+$/.test(url) || url.length > 200) {
         pageMsg(WEBHOOK_ERROR, true);
         return;
       }

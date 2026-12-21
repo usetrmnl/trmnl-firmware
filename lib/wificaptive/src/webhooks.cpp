@@ -54,7 +54,8 @@ static bool name_ok(const char *name) {
 
 static bool url_ok(const char *url) {
   const size_t len = strlen(url);
-  return len <= WEBHOOK_URL_LEN && strncmp(url, "http://", 7) == 0 && len > 7 && !strchr(url, ' ');
+  const size_t scheme_len = strncmp(url, "http://", 7) == 0 ? 7 : strncmp(url, "https://", 8) == 0 ? 8 : 0;
+  return scheme_len > 0 && len > scheme_len && len <= WEBHOOK_URL_LEN && !strchr(url, ' ');
 }
 
 bool webhooks_add(const char *name, const char *url) {
@@ -71,6 +72,7 @@ bool webhooks_remove(int index, const char *name) {
   webhook_t list[WEBHOOK_MAX];
   const int count = webhooks_load(list);
   if (index < 0 || index >= count || strcmp(list[index].name, name) != 0) return false;
-  for (int i = index; i < count - 1; i++) list[i] = list[i + 1];
+  for (int i = index; i < count - 1; i++)
+    list[i] = list[i + 1];
   return webhooks_save(list, count - 1);
 }

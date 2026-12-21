@@ -927,6 +927,34 @@ bool menu_open(const menu_controls_t &controls) {
   return true;
 }
 
+bool menu_has_webhooks(void) {
+  webhook_t list[WEBHOOK_MAX];
+  return webhooks_load(list) > 0;
+}
+
+bool menu_open_webhooks(const menu_controls_t &controls) {
+  Log_info("Opening the webhook list");
+  const char *labels[WEBHOOK_MAX + 1];
+  menu_webhook_count = webhooks_load(menu_webhooks);
+  for (int i = 0; i < menu_webhook_count; i++) {
+    labels[i] = menu_webhooks[i].name;
+  }
+  labels[menu_webhook_count] = "Close";
+
+  menu_controls = &controls;
+  if (controls.begin) controls.begin();
+  const int item = run_menu_screen(labels, menu_webhook_count + 1, false);
+  if (controls.end) controls.end();
+  menu_controls = nullptr;
+
+  if (item < 0 || item == menu_webhook_count) { // timeout, or Close
+    show_last_image();
+    return false;
+  }
+  home_assistant_queue(&menu_webhooks[item]); // sent once the wake is online
+  return true;
+}
+
 bool menu_tutorial_done(const menu_controls_t &controls) {
   return !controls.tutorial || preferences.getBool(controls.tutorial->done_key, false);
 }
