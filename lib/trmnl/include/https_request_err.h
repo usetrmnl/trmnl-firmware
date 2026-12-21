@@ -18,6 +18,7 @@ enum https_request_err_e {
   HTTPS_OUT_OF_MEMORY,
   HTTPS_TIMED_OUT,
   HTTPS_IMAGE_DOWNLOAD_FAILED,
+  HTTPS_DISPLAY_FAILED,
 };
 
 struct https_request_err_name {
@@ -43,6 +44,7 @@ static const https_request_err_name https_request_err_names[] = {
     {HTTPS_OUT_OF_MEMORY, "HTTPS_OUT_OF_MEMORY"},
     {HTTPS_TIMED_OUT, "HTTPS_TIMED_OUT"},
     {HTTPS_IMAGE_DOWNLOAD_FAILED, "HTTPS_IMAGE_DOWNLOAD_FAILED"},
+    {HTTPS_DISPLAY_FAILED, "HTTPS_DISPLAY_FAILED"},
 };
 
 inline const char *https_request_err_str(https_request_err_e err) {
