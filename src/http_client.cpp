@@ -1,10 +1,19 @@
 #include <ArduinoLog.h>
 #include <http_client.h>
+#include <http_utils.h>
+
+#include "dns_guarded_clients.h"
 
 // See lib/trmnl/include/api-client/request_headers.h for how headers are built
 void applyHeaders(HTTPClient &https, const HttpHeaderList &headers) {
   for (const auto &header : headers)
     https.addHeader(header.first, header.second);
+}
+
+bool httpBeginUrl(HTTPClient &https, const String &url) {
+  String host = httpHostOf(url);
+  if (host.length() && dnsFilterBlocksHost(host.c_str())) return false;
+  return https.begin(url);
 }
 
 uint32_t downloadStream(WiFiClient *stream, int content_size, uint8_t *buffer) {

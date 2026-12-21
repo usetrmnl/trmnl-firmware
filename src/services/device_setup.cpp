@@ -150,7 +150,7 @@ void DeviceSetup::downloadSetupImage() {
       // the Location may be relative (as in HttpRetryRequest)
       String redirectUrl = resolveRedirectLocation(https->getLocation(), httpOriginOf(_result.imageUrl));
       https->end();
-      https->begin(redirectUrl);
+      httpBeginUrl(*https, redirectUrl);
       Log_info("Redirected to: %s", redirectUrl.c_str());
       https->setTimeout(15000);
       https->setConnectTimeout(15000);
