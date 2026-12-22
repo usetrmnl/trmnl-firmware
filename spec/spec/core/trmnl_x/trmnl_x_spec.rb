@@ -210,8 +210,8 @@ RSpec.describe "TRMNL X", env: "TRMNL_X" do
         display
       end
       chip = '(\A|, )touch_chip="\h+ 1106 \d+\.\d+", touch_status=\d+, '
-      pads = 'touch0="\d+ \d+ 25668 21465", touch1="\d+ \d+ 24135 21462", touch2="\d+ \d+ 23620 19362", touch_rewrites=0\z'
-      expect(req.headers["Diagnostics"]).to match(Regexp.new(chip + pads))
+      pads = 'touch0="\d+ \d+ 25668 21465", touch1="\d+ \d+ 24135 21462", touch2="\d+ \d+ 23620 19362"'
+      expect(req.headers["Diagnostics"]).to match(Regexp.new("#{chip}#{pads}, touch_rewrites=0\\z"))
     end
   end
 
