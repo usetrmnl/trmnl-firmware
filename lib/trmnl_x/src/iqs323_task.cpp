@@ -345,10 +345,9 @@ String iqs323_task_read_diagnostics(void)
     iqs323.readRandomBytes(IQS323_MM_S1_ATI_MULTI_SELECTION, 4, calibration[1], RESTART);
     iqs323.readRandomBytes(IQS323_MM_S2_ATI_MULTI_SELECTION, 4, calibration[2], RESTART);
     iqs323.readRandomBytes(IQS323_MM_HARDWARE_ID, sizeof(hardware_id), hardware_id, STOP);
-    const uint8_t rewrites = iqs323.settings_rewrites;
     xSemaphoreGive(iqs323_mutex);
 
-    char diagnostics[224];
+    char diagnostics[200];
     int length = snprintf(diagnostics, sizeof(diagnostics), "touch_chip=\"%x %u %u.%u\", touch_status=%u",
                           little_endian_word(hardware_id), little_endian_word(version), little_endian_word(version + 2),
                           little_endian_word(version + 4), little_endian_word(readings));
@@ -357,9 +356,6 @@ String iqs323_task_read_diagnostics(void)
         length += snprintf(diagnostics + length, sizeof(diagnostics) - length, ", touch%u=\"%u %u %u %u\"", channel,
                            little_endian_word(counts_and_lta), little_endian_word(counts_and_lta + 2),
                            little_endian_word(calibration[channel]), little_endian_word(calibration[channel] + 2));
-    }
-    if (length < (int)sizeof(diagnostics)) {
-        snprintf(diagnostics + length, sizeof(diagnostics) - length, ", touch_rewrites=%u", rewrites);
     }
     return String(diagnostics);
 }

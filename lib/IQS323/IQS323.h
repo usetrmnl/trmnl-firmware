@@ -190,7 +190,6 @@ public:
         // Public Variables
         IQS323_MEMORY_MAP IQSMemoryMap;
         bool new_data_available;
-        uint8_t settings_rewrites = 0; // lost channel settings written again since the ESP32 started
 
         // Public Methods
         void begin(uint8_t deviceAddressIn, int sdaPinIn, int sclPinIn, uint8_t readyPinIn, bool to_init);
@@ -228,7 +227,7 @@ public:
         uint16_t readChannelLTA(iqs323_channel_e channel);
 
         void force_I2C_communication(void);
-        bool readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
+        void readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
         bool check_i2c_lockup(void);
 
 private:
@@ -236,9 +235,6 @@ private:
         uint8_t _deviceAddress;
 
         // Private Methods
-        void writeChannelSettings(uint8_t channel);
-        void verifyChannelSettings(void);
-        void waitForWindowClose(void);
         void writeRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart);
         bool getBit(uint8_t data, uint8_t bit_number);
         uint8_t setBit(uint8_t data, uint8_t bit_number);
