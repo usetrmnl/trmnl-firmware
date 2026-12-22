@@ -39,6 +39,14 @@ uint8_t iqs323_ready_pin;
 /* Private Functions */
 void iqs323_ready_interrupt(void);
 
+/* Prox and touch thresholds of each channel, as written to 0x60, 0x70 and 0x80 */
+static const uint8_t CHANNEL_SETTINGS_ADDRESS[3] = {IQS323_MM_CH0_SETUP_0, IQS323_MM_CH1_SETUP_0, IQS323_MM_CH2_SETUP_0};
+static const uint8_t CHANNEL_SETTINGS[3][8] = {
+  {CH0_REF_UI_SETUP, CH0_FOLLOWER_MASK, CH0_PROX_THRESHOLD, CH0_PROX_DEBOUNCE, CH0_TOUCH_THRESHOLD, CH0_TOUCH_HYSTERESIS, CH0_FOLLOWER_WEIGHT_0, CH0_FOLLOWER_WEIGHT_1},
+  {CH1_REF_UI_SETUP, CH1_FOLLOWER_MASK, CH1_PROX_THRESHOLD, CH1_PROX_DEBOUNCE, CH1_TOUCH_THRESHOLD, CH1_TOUCH_HYSTERESIS, CH1_FOLLOWER_WEIGHT_0, CH1_FOLLOWER_WEIGHT_1},
+  {CH2_REF_UI_SETUP, CH2_FOLLOWER_MASK, CH2_PROX_THRESHOLD, CH2_PROX_DEBOUNCE, CH2_TOUCH_THRESHOLD, CH2_TOUCH_HYSTERESIS, CH2_FOLLOWER_WEIGHT_0, CH2_FOLLOWER_WEIGHT_1},
+};
+
 /*****************************************************************************/
 /*                             CONSTRUCTORS                                  */
 /*****************************************************************************/
@@ -178,6 +186,7 @@ bool IQS323::init(void)
     case IQS323_INIT_UPDATE_SETTINGS:
       Serial.println("\tIQS323_INIT_UPDATE_SETTINGS");
       writeMM(STOP);
+      verifyChannelSettings();
       iqs323_state.init_state = IQS323_INIT_ACK_RESET;
       break;
 
@@ -1117,53 +1126,13 @@ void IQS323::writeMM(bool stopOrRestart)
   writeRandomBytes(IQS323_MM_S2_SETUP_0, 20, transferBytes, STOP);
   Serial.println("\t\t3. Write Sensor 2 Settings");
 
-  /* Change the Channel 0 settings */
-  /* Memory Map Position 0x60 - 0x63 */
-  transferBytes[0] = CH0_REF_UI_SETUP;
-  transferBytes[1] = CH0_FOLLOWER_MASK;
-  transferBytes[2] = CH0_PROX_THRESHOLD;
-  transferBytes[3] = CH0_PROX_DEBOUNCE;
-  transferBytes[4] = CH0_TOUCH_THRESHOLD;
-  transferBytes[5] = CH0_TOUCH_HYSTERESIS;
-  transferBytes[6] = CH0_FOLLOWER_WEIGHT_0;
-  transferBytes[7] = CH0_FOLLOWER_WEIGHT_1;
-
-  
-
-  writeRandomBytes(IQS323_MM_CH0_SETUP_0, 8, transferBytes, STOP);
-  Serial.println("\t\t4. Write Channel 0 Settings");
-
-  /* Change the Channel 1 settings */
-  /* Memory Map Position 0x70 - 0x75 */
-  transferBytes[0] = CH1_REF_UI_SETUP;
-  transferBytes[1] = CH1_FOLLOWER_MASK;
-  transferBytes[2] = CH1_PROX_THRESHOLD;
-  transferBytes[3] = CH1_PROX_DEBOUNCE;
-  transferBytes[4] = CH1_TOUCH_THRESHOLD;
-  transferBytes[5] = CH1_TOUCH_HYSTERESIS;
-  transferBytes[6] = CH1_FOLLOWER_WEIGHT_0;
-  transferBytes[7] = CH1_FOLLOWER_WEIGHT_1;
-
-  
-
-  writeRandomBytes(IQS323_MM_CH1_SETUP_0, 8, transferBytes, STOP);
-  Serial.println("\t\t5. Write Channel 1 Settings");
-
-  /* Change the Channel 2 settings */
-  /* Memory Map Position 0x80 - 0x85 */
-  transferBytes[0] = CH2_REF_UI_SETUP;
-  transferBytes[1] = CH2_FOLLOWER_MASK;
-  transferBytes[2] = CH2_PROX_THRESHOLD;
-  transferBytes[3] = CH2_PROX_DEBOUNCE;
-  transferBytes[4] = CH2_TOUCH_THRESHOLD;
-  transferBytes[5] = CH2_TOUCH_HYSTERESIS;
-  transferBytes[6] = CH2_FOLLOWER_WEIGHT_0;
-  transferBytes[7] = CH2_FOLLOWER_WEIGHT_1;
-
-  
-
-  writeRandomBytes(IQS323_MM_CH2_SETUP_0, 8, transferBytes, STOP);
-  Serial.println("\t\t6. Write Channel 2 Settings");
+  /* Change the Channel settings */
+  /* Memory Map Position 0x60 - 0x63, 0x70 - 0x73, 0x80 - 0x83 */
+  for (uint8_t channel = 0; channel < 3; channel++)
+  {
+    writeChannelSettings(channel);
+    Serial.printf("\t\t%d. Write Channel %d Settings\n", 4 + channel, channel);
+  }
 
   /* Change the Slider Configuration */
   /* Memory Map Position 0x90 - 0x98 */
@@ -1285,6 +1254,73 @@ void IQS323::writeMM(bool stopOrRestart)
 /*****************************************************************************/
 
 /**
+  * @name   writeChannelSettings
+  * @brief  Writes a channel's prox and touch thresholds.
+  * @param  channel ->  0, 1 or 2.
+  */
+void IQS323::writeChannelSettings(uint8_t channel)
+{
+  uint8_t transferBytes[8];
+  memcpy(transferBytes, CHANNEL_SETTINGS[channel], sizeof(transferBytes));
+  writeRandomBytes(CHANNEL_SETTINGS_ADDRESS[channel], sizeof(transferBytes), transferBytes, STOP);
+}
+
+/**
+  * @name   verifyChannelSettings
+  * @brief  Reads back each channel's thresholds, and writes them again if they are wrong.
+  * @note   They are 0 after a reset. A pad left at 0 reports a touch whenever its
+  *         counts reach its baseline, with nobody near it. A failure here doesn't
+  *         stop the start-up: the touch bar may still work.
+  */
+void IQS323::verifyChannelSettings(void)
+{
+  const uint8_t MAX_REWRITES = 3;
+
+  for (uint8_t channel = 0; channel < 3; channel++)
+  {
+    for (uint8_t attempt = 0; ; attempt++)
+    {
+      uint8_t settings[8] = {0};
+      /* The device answers 0xEE outside a communication window */
+      bool wasRead = readRandomBytes(CHANNEL_SETTINGS_ADDRESS[channel], sizeof(settings), settings, STOP) && settings[0] != 0xEE;
+      if (wasRead && memcmp(settings, CHANNEL_SETTINGS[channel], sizeof(settings)) == 0)
+      {
+        break;
+      }
+      if (attempt == MAX_REWRITES)
+      {
+        /* The device isn't taking writes, so don't spend time on the other channels */
+        Serial.printf("\t\tChannel %d settings could not be verified\n", channel);
+        return;
+      }
+      if (wasRead)
+      {
+        Serial.printf("\t\tChannel %d settings were lost, writing them again\n", channel);
+        writeChannelSettings(channel);
+        settings_rewrites++;
+      }
+    }
+  }
+}
+
+/**
+  * @name   waitForWindowClose
+  * @brief  Waits for RDY to go HIGH after the STOP that ends a transfer.
+  * @note   The device needs about 20 us for it. A transfer started before that
+  *         looks like it has a window (RDY is LOW), but the device ACKs it and
+  *         throws it away. If RDY stays LOW, the device has opened a new window.
+  */
+void IQS323::waitForWindowClose(void)
+{
+  const uint32_t TIMEOUT_US = 1000;
+
+  uint32_t start = micros();
+  while (!gpio_get_level((gpio_num_t)iqs323_ready_pin) && micros() - start < TIMEOUT_US)
+  {
+  }
+}
+
+/**
  * @name    readRandomBytes
  * @brief   A method that reads a specified number of bytes from a specified
  *          address and saves it into a user-supplied array. This method is
@@ -1299,14 +1335,14 @@ void IQS323::writeMM(bool stopOrRestart)
  *                            window should remain open or be closed after transfer.
  *                            False keeps it open, true closes it. Use the STOP
  *                            and RESTART definitions.
- * @retval  No value is returned, however, the user-supplied array is overwritten.
+ * @retval  True if all bytes were read. Otherwise the user-supplied array is not (fully) overwritten.
  * @note    Uses standard Arduino "Wire" library which is for I2C communication.
  *          Take note that C++ cannot return an array, therefore, the array which
  *          is passed as an argument is overwritten with the required values.
  *          Pass an array to the method by using only its name, e.g. "bytesArray",
  *          without the brackets, this passes a pointer to the array.
  */
-void IQS323::readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart)
+bool IQS323::readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t bytesArray[], bool stopOrRestart)
 {
   // A simple counter to assist with loading bytes into the user-supplied array.
   uint8_t i = 0;
@@ -1316,7 +1352,7 @@ void IQS323::readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t by
   if (gpio_get_level((gpio_num_t)iqs323_ready_pin))
   {
     Serial.println("IQS323 not ready for I2C read communication after force i2c!");
-    return;
+    return false;
   }
 
   /* Select the device with the address "_deviceAddress" and start communication. */
@@ -1346,8 +1382,10 @@ void IQS323::readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t by
   writing while ready is closing */
   // if(stopOrRestart == STOP)
   // {
+  waitForWindowClose();
   iqs323_deviceRDY = false;
   // }
+  return i == numBytes;
 }
 
 /**
@@ -1398,6 +1436,7 @@ void IQS323::writeRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t b
   }
   /* End the transmission and the user decides to STOP or RESTART. */
   Wire.endTransmission(STOP);
+  waitForWindowClose();
 
   /* Always manually close the RDY window after a STOP is sent to prevent
   writing while the ready is closing */
@@ -1465,6 +1504,8 @@ void IQS323::force_I2C_communication(void)
 
     /* End the transmission and the user decides to STOP or RESTART. */
     Wire.endTransmission(STOP);
+    /* If a window opened during the request, its STOP closes that window */
+    waitForWindowClose();
     iqs323_deviceRDY = false;
     for (int i = 0; i < 100; i++) {
       if (!gpio_get_level((gpio_num_t)iqs323_ready_pin)) {
@@ -1503,6 +1544,7 @@ bool IQS323::check_i2c_lockup(void)
   }
 
   Wire.requestFrom((int)_deviceAddress, 1);
+  waitForWindowClose();
   if (Wire.available()) {
     lockup_check = Wire.read();
     // If we don't get 0xEE, it indicates a potential lock-up condition
