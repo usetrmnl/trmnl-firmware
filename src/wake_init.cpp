@@ -16,6 +16,7 @@
 #include <touch_i2c_lock.h>
 #include <trmnl_log.h>
 #include <wake_init.h>
+#include <wake_step.h>
 
 #include "messages.h"
 
@@ -118,6 +119,11 @@ void openPreferences(void) {
   } else {
     Log_fatal("preferences init failed");
     ESP.restart();
+  }
+  const WakeStep unfinished = wakeStepTakeUnfinished(preferencesPersistence);
+  const esp_reset_reason_t reset_reason = esp_reset_reason();
+  if (unfinished != WakeStep::None && reset_reason != ESP_RST_SW) { // ESP.restart() ends a wake on purpose
+    Log_error("Last wake stopped during %s (reset reason %d)", wakeStepName(unfinished), (int)reset_reason);
   }
   Log_info("preferences end");
 }
