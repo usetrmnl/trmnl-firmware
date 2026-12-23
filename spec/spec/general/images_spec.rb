@@ -275,8 +275,8 @@ General.describe "Images" do
 
   describe "Jpeg" do
     it "jpeg is dithered to 1bit" do
-      # the X draws with FastEPD, not bb_epaper; bb_epaper c41223c fixed the OG
-      unless %w[TRMNL_X trmnl].include?(device.env)
+      # the X draws with FastEPD, not bb_epaper; bb_epaper c41223c fixed the OGs
+      unless %w[TRMNL_X trmnl trmnl_gen2].include?(device.env)
         pending "bb_epaper leaves the UC81xx panel in partial mode after a JPEG (screen stays blank)"
       end
       show("five.jpg", data_file("five_#{w}x#{h}.jpg"), "image/jpeg") do |s|
