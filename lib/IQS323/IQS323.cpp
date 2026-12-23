@@ -1346,6 +1346,7 @@ void IQS323::readRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t by
   writing while ready is closing */
   // if(stopOrRestart == STOP)
   // {
+  delayMicroseconds(50); // as in writeRandomBytes()
   iqs323_deviceRDY = false;
   // }
 }
@@ -1398,6 +1399,7 @@ void IQS323::writeRandomBytes(uint8_t memoryAddress, uint8_t numBytes, uint8_t b
   }
   /* End the transmission and the user decides to STOP or RESTART. */
   Wire.endTransmission(STOP);
+  delayMicroseconds(50); // RDY takes ~20 us to go high; a write sent before that is ACKed but dropped
 
   /* Always manually close the RDY window after a STOP is sent to prevent
   writing while the ready is closing */
