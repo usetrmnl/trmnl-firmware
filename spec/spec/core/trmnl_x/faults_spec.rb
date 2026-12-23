@@ -109,6 +109,13 @@ RSpec.describe "Faults on the TRMNL X", env: "TRMNL_X" do
       end
     end
 
+    it "logs the power chip's fault flags after a panel power failure" do
+      # The simulated chip raises no flag; FF would mean that it did not answer.
+      dev.boot(faults: { panel_busy_stuck: true }) do |s|
+        s.wait(console: /Panel power chip INT1 00 INT2 00 PG 00/, timeout: 150)
+      end
+    end
+
     it "recovers from an unresponsive modem" do
       dev.boot(faults: { modem_unresponsive: true }) do |s|
         s.wait(console: /Connection failed/, timeout: 180)

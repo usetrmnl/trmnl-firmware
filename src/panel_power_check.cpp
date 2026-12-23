@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Wire.h>
 #include <display.h>
 #include <epd_driver.h>
 #include <message_screens.h>
@@ -40,5 +41,31 @@ bool checkPanelPower(void) {
   display_show_msg(const_cast<uint8_t *>(logo_small), PANEL_POWER_RESULT, line);
   display_set_power_good_timeout_ms(0); // the firmware default
   return passed;
+}
+
+// A TPS65185 register, or FF when the chip does not answer
+static uint8_t powerChipRegister(uint8_t reg) {
+  Wire.beginTransmission(0x68);
+  Wire.write(reg);
+  if (Wire.endTransmission() != 0 || Wire.requestFrom(0x68, 1) != 1) return 0xFF;
+  return Wire.read();
+}
+
+void logPanelPowerFaults(void) {
+  // FastEPD's power-down after the timeout resets the chip's registers, so power up once more to read them.
+  // TCA9535 pins in the order FastEPD's EPDiyV7EinkPower() switches them
+  static const uint8_t POWER_UP_PINS[] = {8, 9, 13, 11, 12};   // OE, GMOD, WAKEUP, PWRUP, VCOM_CTRL
+  static const uint8_t POWER_DOWN_PINS[] = {11, 12, 8, 9, 13}; // WAKEUP last
+
+  delay(2000); // let the rails discharge so this is a cold start
+  for (uint8_t pin : POWER_UP_PINS)
+    bbep.ioWrite(pin, HIGH);
+  delay(400); // the chip gives its 6 supplies 50 ms each and waits 6 ms between them
+
+  // INT2 names the rail that is out of regulation, PG the rails that are good (FA = all of them)
+  uint8_t int1 = powerChipRegister(0x07), int2 = powerChipRegister(0x08), pg = powerChipRegister(0x0F);
+  for (uint8_t pin : POWER_DOWN_PINS)
+    bbep.ioWrite(pin, LOW);
+  Log_error("Panel power chip INT1 %02X INT2 %02X PG %02X", int1, int2, pg);
 }
 #endif // BOARD_TRMNL_X
