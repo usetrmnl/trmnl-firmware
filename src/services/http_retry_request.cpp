@@ -207,7 +207,7 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
         https->end();
         String redirectUrl = resolveRedirectLocation(location, httpOriginOf(_config.url));
         Log_info("Redirected to: %s", redirectUrl.c_str());
-        https->begin(redirectUrl);
+        httpBeginUrl(*https, redirectUrl);
         https->setReuse(false);
         applyRequestSettings(*https, redirectUrl);
         code = https->GET();

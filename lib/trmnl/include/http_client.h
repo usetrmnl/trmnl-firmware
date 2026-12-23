@@ -7,6 +7,7 @@
 #include <trmnl_log.h>
 
 #include "api-client/request_headers.h"
+#include "dns_guarded_clients.h"
 #include "resumable_wifi_client_secure.h"
 
 // Error codes for the HTTP utilities - using distinct values to avoid overlap
@@ -39,12 +40,12 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
     if (resumable && isTrmnlApi) {
       secureClient = new ResumableWiFiClientSecure(); // trmnl.app only: resume the TLS session across deep sleep
     } else {
-      secureClient = new WiFiClientSecure();
+      secureClient = new DnsGuardedWiFiClientSecure();
     }
     secureClient->setInsecure();
     client = secureClient;
   } else {
-    client = new WiFiClient();
+    client = new DnsGuardedWiFiClient();
   }
 
   // Check if client creation succeeded
@@ -77,3 +78,12 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
  * request_headers.h; this is the HTTPClient adapter for it.
  */
 void applyHeaders(HTTPClient &https, const HttpHeaderList &headers);
+
+/**
+ * @brief HTTPClient::begin(url) for a 307/308 hop.
+ *
+ * Redirects call begin(url) without the withHttp() client, so HTTPClient builds
+ * a stock WiFiClient / WiFiClientSecure. Refuse the hop when DNS answers 0.0.0.0
+ * so that stock client never waits on the sinkhole address.
+ */
+bool httpBeginUrl(HTTPClient &https, const String &url);
