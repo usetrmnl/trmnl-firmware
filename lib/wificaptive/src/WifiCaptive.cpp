@@ -1,6 +1,7 @@
 #include "WifiCaptive.h"
 
 #include <WiFi.h>
+#include <esp_mac.h>
 #include <trmnl_log.h>
 #include <wifi_auth.h>
 #define _NO_DEV_CONFIG_
@@ -25,10 +26,11 @@ void WifiCaptive::setUpDNSServer(DNSServer &dnsServer, const IPAddress &localIP)
 }
 
 String WifiCaptive::getAPSSID() {
-  uint64_t mac = ESP.getEfuseMac();
+  // Not ESP.getEfuseMac(): on the ESP32-C5 it answers an 8-byte EUI-64, with FF:FE in the middle
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char macSuffix[7];
-  snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X", (uint8_t)(mac >> 24), (uint8_t)(mac >> 32),
-           (uint8_t)(mac >> 40));
+  snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X", mac[3], mac[4], mac[5]);
   return String(WIFI_SSID) + "-" + String(macSuffix);
 }
 
