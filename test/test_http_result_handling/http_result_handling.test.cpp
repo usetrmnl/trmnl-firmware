@@ -41,6 +41,8 @@ void test_timer_wake_failure_shows_the_error_after_the_limit(void) {
 }
 
 void test_error_screens(void) {
+  TEST_ASSERT_EQUAL(API_UNABLE_TO_CONNECT, requestErrorScreen(HTTPS_CONNECTION_FAILED, false));
+  TEST_ASSERT_EQUAL(WIFI_WEAK, requestErrorScreen(HTTPS_CONNECTION_FAILED, true));
   TEST_ASSERT_EQUAL(WIFI_INTERNAL_ERROR, requestErrorScreen(HTTPS_RESPONSE_CODE_INVALID, false));
   TEST_ASSERT_EQUAL(WIFI_INTERNAL_ERROR, requestErrorScreen(HTTPS_CLIENT_FAILED, true));
   TEST_ASSERT_EQUAL(IMAGE_DOWNLOAD_FAILED, requestErrorScreen(HTTPS_IMAGE_DOWNLOAD_FAILED, false));
@@ -56,6 +58,30 @@ void test_weak_signal_blames_the_wifi(void) {
   TEST_ASSERT_EQUAL(WIFI_WEAK, requestErrorScreen(HTTPS_WRONG_IMAGE_SIZE, true));
 }
 
+void test_local_timer_outage_warns_once_and_recovers(void) {
+  int count = 1;
+  int warnings = 0;
+  for (int wake = 1; wake <= 512; ++wake) {
+    const uint8_t attempt = outage::attempt(count);
+    const auto result = wake % 2 ? HTTPS_IMAGE_DOWNLOAD_FAILED : HTTPS_TIMED_OUT;
+    const auto action = requestFailureAction(result, false, attempt, true);
+    if (action == RequestFailureAction::ShowError) ++warnings;
+    TEST_ASSERT_TRUE(action == (wake == 5 ? RequestFailureAction::ShowError : RequestFailureAction::StayQuiet));
+    count = outage::advance(attempt);
+  }
+  TEST_ASSERT_EQUAL_INT(1, warnings);
+  TEST_ASSERT_EQUAL_INT(outage::warned, count);
+  TEST_ASSERT_EQUAL_INT(outage::warned, outage::attempt(256));
+  TEST_ASSERT_EQUAL_INT(1, outage::attempt(-1));
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_SUCCESS, false, count, true) == RequestFailureAction::ResetCount);
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_SUCCESS, true, count, true) == RequestFailureAction::ResetCount);
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_WRONG_IMAGE_FORMAT, false, 5, true) == RequestFailureAction::ShowError);
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_WRONG_IMAGE_FORMAT, false, 6, true) == RequestFailureAction::StayQuiet);
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_IMAGE_DOWNLOAD_FAILED, true, count, true) ==
+                   RequestFailureAction::ShowNow);
+  TEST_ASSERT_TRUE(requestFailureAction(HTTPS_IMAGE_FILE_TOO_BIG, false, 1, true) == RequestFailureAction::StayQuiet);
+}
+
 void process() {
   UNITY_BEGIN();
   RUN_TEST(test_success_and_non_errors_are_not_failures);
@@ -65,6 +91,7 @@ void process() {
   RUN_TEST(test_manual_wake_failure_shows_now);
   RUN_TEST(test_timer_wake_failure_stays_quiet_up_to_the_limit);
   RUN_TEST(test_timer_wake_failure_shows_the_error_after_the_limit);
+  RUN_TEST(test_local_timer_outage_warns_once_and_recovers);
   RUN_TEST(test_error_screens);
   RUN_TEST(test_weak_signal_blames_the_wifi);
   UNITY_END();
