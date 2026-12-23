@@ -137,7 +137,7 @@ module Devices
                general: "the firmware never boots (see byod/uc81xx_spec TrmnlSteamBoots)"),
     Device.new("trmnl_gen2", "og_gen2", "TRMNL OG gen 2", core: true, chip: "esp32c5", panel_rev: true, sensors: true),
     Device.new("trmnl_gen2_4clr", "og_gen2_4clr", "TRMNL BWRY gen 2",
-               core: true, inks: "bwry", chip: "esp32c5", sensors: true)
+               core: true, inks: "bwry", chip: "esp32c5", panel_rev: true, sensors: true)
   ].freeze
 
   BY_ENV = ALL.to_h { |d| [d.env, d] }.freeze
