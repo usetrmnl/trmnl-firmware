@@ -17,13 +17,16 @@ RSpec.describe "TRMNL X OTA updates", env: "TRMNL_X" do
       expect_failed_update("/missing.bin")
     end
 
-    it "reports a failed modem update through the modem" do
+    # Status 0: the modem answered ERROR (it also gives up on a silent server). -1: the modem went
+    # quiet for 120 s. The bytes say whether the file started to arrive.
+    it "reports why a modem update failed through the modem" do
       # On 5 GHz the S3's own WiFi stays off, so stored logs can only reach /api/log through the modem.
-      update_from("/missing.bin")
+      update_from("/firmware.bin", File.binread(File.join(TrmnlX.build, "firmware.bin")))
+      dev.mock.set_fault("/firmware.bin", truncate: 20_000)
       dev.boot do |s|
-        expect_to_keep_running_the_old_firmware(s, "/missing.bin")
+        expect_to_keep_running_the_old_firmware(s, "/firmware.bin")
         log = dev.mock.wait_for_request("/api/log", timeout: 60)
-        expect(log.body).to include("Modem OTA download failed")
+        expect(log.body).to include("Modem OTA download failed: status 0, 20000 bytes")
       end
     end
 
