@@ -57,6 +57,9 @@ jobs:
           # Splitting gains nothing: both halves redo the X's slow setup flows.
           - { env: TRMNL_X, envs: "TRMNL_X:smoke" }
           - { env: trmnl_4clr, envs: "trmnl_4clr" } # BWRY
+          # The Frame (ESP32-C5, 2560x1440 Spectra 6): its own :smoke examples and the general
+          # ones; every refresh decodes a 3.7 Mpixel image and runs a 4 s or 19 s waveform.
+          - { env: trmnl_frame, envs: "trmnl_frame:smoke" }
 
     name: integration (${{ matrix.env }}${{ matrix.shard && format(' {0}/2', matrix.shard) || '' }})
     runs-on: ubuntu-latest
