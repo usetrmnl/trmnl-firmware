@@ -20,6 +20,13 @@ void BQ27427_reset() {
   Serial.println("BQ27427 reset performed");
 }
 
+#define PIN_ESP32C5_EN 6
+
+void modem_power_down() {
+  bbep.ioPinMode(PIN_ESP32C5_EN, OUTPUT);
+  bbep.ioWrite(PIN_ESP32C5_EN, LOW);
+}
+
 void config_tca95535_pins_for_lp() {
   bbep.ioPinMode(0, INPUT);
 
@@ -33,8 +40,7 @@ void config_tca95535_pins_for_lp() {
 
   bbep.ioPinMode(5, INPUT);
 
-  bbep.ioPinMode(6, OUTPUT);
-  bbep.ioWrite(6, LOW);
+  modem_power_down();
 
   bbep.ioPinMode(7, INPUT);
 
@@ -234,7 +240,6 @@ void enter_shipment_sleep() {
 
 #define PIN_ESP32C5_SPI_BOOT 4
 #define PIN_ESP32C5_USB_BOOT 5
-#define PIN_ESP32C5_EN       6
 
 void modem_enter_bootloader(void) {
   // Disable target and wait for full power down

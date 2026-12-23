@@ -12,6 +12,7 @@
 #include "modem.h"
 #include <string_utils.h>
 #include <modem_scan_parse.h>
+#include <ntp_policy.h>
 #include <trmnl_log.h>
 
 #if defined (BOARD_TRMNL_X) || defined (BOARD_TRLML_X_EPDIY)
@@ -370,6 +371,10 @@ String Modem::waitForResponse(const String& expected, unsigned long timeoutMs) {
       acc += (char)ModemSerial.read();
     }
     if (acc.indexOf(expected) >= 0) return acc;
+#if defined(TRMNL_LOCAL_SERVER)
+    if (expected == "WIFI GOT IP" &&
+        (acc.indexOf("\nFAIL\r") >= 0 || acc.indexOf("\nERROR\r") >= 0)) return "";
+#endif
     delay(5);
   }
   return "";  // timeout — marker not found
@@ -871,27 +876,31 @@ Modem::ModemHttpResult Modem::httpGet(const String& url, std::function<bool(cons
 // ---------------------------------------------------------------------------
 // getSntpTime(): configure modem SNTP and return Unix UTC timestamp
 // ---------------------------------------------------------------------------
-time_t Modem::getSntpTime() {
-  while (ModemSerial.available()) ModemSerial.read();  // flush
+time_t Modem::getSntpTime(const String &server, bool localHttp) {
+  const String cmd = NtpPolicy::modemCommand(server, localHttp);
+  if (cmd.isEmpty()) return 0;
+  while (ModemSerial.available()) ModemSerial.read();
 
-  // Enable SNTP with UTC timezone and two well-known servers
-  sendCommand("AT+CIPSNTPCFG=1,0,\"time.google.com\",\"time.cloudflare.com\"");
-  if (waitForResponse("OK", 3000).isEmpty()) {
-    Log_info_serial("[MODEM] CIPSNTPCFG failed");
-    return 0;
-  }
-
-  // Wait for modem to confirm NTP sync via +TIME_UPDATED URC (up to 30 s)
-  String upd = waitForResponse("+TIME_UPDATED", 30000);
-  if (upd.isEmpty()) {
+  // A fast server can return the time notification in the same UART read as OK.
+  const uint32_t started = millis();
+  const auto remaining = [&](uint32_t normalTimeout) -> uint32_t {
+    if (!localHttp) return normalTimeout;
+    const uint32_t elapsed = millis() - started;
+    return elapsed < NtpPolicy::LOCAL_WAIT_MS ? NtpPolicy::LOCAL_WAIT_MS - elapsed : 0;
+  };
+  sendCommand(cmd.c_str());
+  const String ack = waitForResponse("OK", remaining(3000));
+  if (ack.isEmpty()) return 0;
+  if (ack.indexOf("+TIME_UPDATED") < 0 && waitForResponse("+TIME_UPDATED", remaining(30000)).isEmpty()) {
     Log_info_serial("[MODEM] SNTP +TIME_UPDATED timeout");
     return 0;
   }
+  if (!remaining(3000)) return 0;
 
   while (ModemSerial.available()) ModemSerial.read();  // flush after URC
 
   sendCommand("AT+CIPSNTPTIME?");
-  String resp = waitForResponse("OK", 3000);
+  String resp = waitForResponse("OK", remaining(3000));
 
   // Response: +CIPSNTPTIME:Tue Oct 19 17:47:56 2021\r\nOK
   int idx = resp.indexOf("+CIPSNTPTIME:");
