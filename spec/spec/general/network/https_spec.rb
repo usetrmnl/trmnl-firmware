@@ -1,15 +1,18 @@
 # frozen_string_literal: true
 
+require "resolv"
+
 # HTTPS on the device under test (see devices.rb) against the mock server with TLS (ECDHE-ECDSA,
 # P-384): plain WiFiClientSecure for other servers, and for trmnl.app the resumable client that
 # keeps its TLS session in RTC memory across deep sleep.
 
 General.describe "HTTPS" do
-  # A fresh device joined to `mock` through the portal; yields it asleep after its first refresh.
-  def onboard(mock, *extra_args)
+  # A fresh device joined to `mock` through the portal, with the setup page's extra `fields`;
+  # yields it asleep after its first refresh.
+  def onboard(mock, *extra_args, **fields)
     sim(erase: true, extra_args: ["--offline", *extra_args]) do |s|
       s.wait(portal: true, timeout: 40)
-      s.portal_connect("TRMNL-Sim", "any-password", server: mock.device_url)
+      s.portal_connect("TRMNL-Sim", "any-password", server: mock.device_url, **fields)
       mock.wait_for_request("/api/display", timeout: 40)
       s.wait(state: "deep_sleep", timeout: 30)
       yield s
@@ -53,6 +56,73 @@ General.describe "HTTPS" do
           first = refresh(s, mock, wake: s.method(:power_cycle)).first
           expect([first.path, first.tls_resumed]).to eq(["/api/display", false])
           expect(refresh(s, mock).map(&:tls_resumed).uniq).to eq([true])
+        end
+      end
+    end
+
+    # ResumableWiFiClientSecure::connect: on a real network, a connection to 0.0.0.0 (a DNS filter's
+    # answer, or an IPv6 address after conversion) gets no reply for 15 s.
+    describe "UnusableDnsAnswer", only_on: %w[TRMNL_X],
+                                  why: "Arduino core 2 builds (trmnl) already refuse these answers" do
+      # Onboards while trmnl.app resolves; returns the console of the next wake, run with `extra_args` and `faults`
+      def console_of_wake(*extra_args, faults: {}, onboard_args: ["--dns", "trmnl.app=10.0.2.2"], **fields)
+        device_mock(tls: true) do |mock|
+          mock.device_host = "trmnl.app"
+          Dir.mktmpdir do |tmp|
+            asleep = File.join(tmp, "asleep.trmnlsave")
+            onboard(mock, *onboard_args, **fields) { |s| s.save_point(asleep) }
+            yield if block_given?
+            sim(restore: asleep, extra_args: ["--offline", *extra_args]) do |s|
+              s.set_net_faults(**faults)
+              s.wake
+              s.wait(console: /total awake time/, timeout: 120)
+              s.console.join("\n")
+            end
+          end
+        end
+      end
+
+      # A DNS server on the host that answers every name with the `records`; yields its port
+      def dns_server(records)
+        socket = UDPSocket.new.tap { _1.bind("127.0.0.1", 0) }
+        server = Thread.new do
+          loop do
+            data, (_, port, host) = socket.recvfrom(512)
+            reply = Resolv::DNS::Message.decode(data)
+            reply.qr = reply.ra = 1
+            reply.each_question do |name, type|
+              records.grep(type).each { |record| reply.add_answer(name, 60, record) }
+            end
+            socket.send(reply.encode, 0, host, port)
+          end
+        end
+        yield socket.addr[1]
+      ensure
+        server&.kill
+        socket&.close
+      end
+
+      it "0.0.0.0 fails at once" do
+        expect(console_of_wake("--dns", "trmnl.app=0.0.0.0")).to include("DNS answered 0.0.0.0 for trmnl.app")
+      end
+
+      it "a failed lookup is not logged as an answer" do
+        console = console_of_wake(faults: { dns: "nxdomain" })
+        expect(console).to include("DNS Failed for 'trmnl.app'")
+        expect(console).not_to include("DNS answered", "connect failed", "connect on fd")
+      end
+
+      # The simulator's own DNS never answers with IPv6: a static IP's DNS server can be ours.
+      it "an ipv6 address fails at once" do
+        records = [Resolv::DNS::Resource::IN::A.new("10.0.2.2")]
+        dns_server(records) do |port|
+          args = ["--host-port", "53=#{port}"]
+          static_ip = { useStaticIP: true, staticIP: "10.0.2.15", gateway: "10.0.2.2", dns1: "10.0.2.2" }
+          console = console_of_wake(*args, onboard_args: args, **static_ip) do
+            records.replace([Resolv::DNS::Resource::IN::AAAA.new("2001:db8::1")])
+          end
+          expect(console).to include("DNS answered 2001:db8::1 for trmnl.app")
+          expect(console).not_to include("connect failed", "connect on fd")
         end
       end
     end
