@@ -564,6 +564,10 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
   if (bAlloc) {
     bbep.freeBuffer();
   }
+  if (battery_voltage < LOW_BATTERY_LEVEL) { // show low battery display
+    Log_info("Showing low battery indicator");
+    display_low_battery();
+  }
   return true;
 }
 #else
@@ -602,6 +606,9 @@ static void refresh_fastepd(bool bSkipClear) {
       Log_error("FastEPD reported error %d; potentially a hardware fault", rc);
     }
     //   }
+    if (battery_voltage < LOW_BATTERY_LEVEL) { // show low battery display
+      display_low_battery();
+    }
   }
 }
 #endif // BB_EPAPER

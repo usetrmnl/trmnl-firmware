@@ -50,6 +50,7 @@
 
 #define WIFI_CONNECTION_RSSI                 (-100)
 
+#define LOW_BATTERY_LEVEL (3.6f)
 #define DISPLAY_BMP_IMAGE_SIZE 48062 // in bytes - 62 bytes - header; 48000 bytes - bitmap (480*800 1bpp) / 8
 #define DEFAULT_IMAGE_SIZE     48000
 #if defined(BOARD_TRMNL_FRAME)

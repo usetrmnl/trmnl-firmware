@@ -18,6 +18,13 @@ int display_pill_inset(int h, int row);
 void display_draw_battery_icon(int x, int y);
 
 /**
+ * @brief Function to draw a low battery symbol on top of an image
+ * This is implemented as a black triangle in the lower left corner
+ * along with a small low-battery icon.
+ */
+void display_low_battery(void);
+
+/**
  * @brief Function to draw multi-line text onto the display
  * @param x_start X coordinate to start drawing
  * @param y_start Y coordinate to start drawing
