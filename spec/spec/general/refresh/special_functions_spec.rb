@@ -134,8 +134,8 @@ General.describe "Special functions" do
       expect(st["wake_at_s"] - st["sim_time_s"]).to be_within(30).of(1200)
     end
 
-    # Rewind shows /last.bmp or /last.png, which no firmware code writes: without a previous image
-    # it once passed NULL from display_read_file to display_show_image and crashed.
+    # A "rewind" action names no previous screen (TRMNL's server answers "guest_mode" with one). It
+    # once passed NULL from display_read_file to display_show_image and crashed.
     it "rewind without a previous image does not crash" do
       dev.boot do |s|
         assign(s, "rewind")

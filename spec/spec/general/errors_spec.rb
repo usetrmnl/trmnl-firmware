@@ -53,7 +53,7 @@ General.describe "Errors" do
     end
 
     it "image cut short on weak wifi" do
-      dev.mock.set_fault("/images/*", truncate: 1000)
+      dev.mock.set_fault("/images/*", truncate: 100) # the color panels' PNG is only 297 bytes
       # a cut-short image ends as HTTPS_TIMED_OUT, which has no weak wifi variant
       boot_with_error(networks: weak) { |s| expect(s).to show_message("image_timeout.png", [140, 380, 520, 32]) }
     end
@@ -301,6 +301,22 @@ General.describe "Errors" do
           expect(mock.requests.map(&:path)).to eq(["/api/setup", "/api/display"])
           expect(s).to show_message("friendly_id_message.png", [200, 372, 400, 56])
         end
+      end
+    end
+
+    # A reflash wipes the credentials, so the device sets up again, but the server already has it
+    # on an account (is_paired): no logo download and one refresh, of its own content.
+    it "a device already linked to an account goes straight to its content", :smoke do
+      path, expected = device_image(mock, "linked", device_number("7"))
+      mock.setup = { is_paired: true }
+      mock.display = { image: "linked", refresh_rate: 300 }
+      sim(erase: true, extra_args: ["--offline"]) do |s|
+        portal_refreshes = s.wait(portal: true, display_idle: true, timeout: 90)["status"]["display_refreshes"]
+        s.portal_connect("TRMNL-Sim", "password", server: mock.device_url)
+        mock.wait_for_request(path, timeout: 120)
+        expect(settle(s)["display_refreshes"] - portal_refreshes).to eq(1)
+        expect(mock.paths).to eq(["/api/setup", "/api/display", path])
+        expect(s).to show_image(expected, tolerance: 64)
       end
     end
 

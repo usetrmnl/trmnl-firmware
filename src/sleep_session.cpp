@@ -28,6 +28,7 @@
 #include "esp_rtc_time.h"
 #include "rtc_wake_stub_trmnl_x.h"
 #endif
+void frameDeepSleep(uint32_t time_to_sleep);
 
 #define AWAKE_TIME_LIMIT_MS (20 * 60 * 1000) // longer than the 15 minute Wi-Fi portal
 
@@ -106,6 +107,10 @@ static void enterSleep(bool keep_timer) {
   Log.info("%s [%d]: time to sleep - %d\r\n", __FILE__, __LINE__, time_to_sleep);
   if (!keep_timer) preferences.putUInt(PREFERENCES_LAST_SLEEP_TIME, systemClock().getTime());
   preferences.end();
+#ifdef BOARD_TRMNL_FRAME
+  frameDeepSleep(time_to_sleep);
+#endif
+
   esp_sleep_enable_timer_wakeup(sleep_us);
   // Configure GPIO pin for wakeup
 #if CONFIG_IDF_TARGET_ESP32
@@ -141,6 +146,14 @@ static void enterSleep(bool keep_timer) {
   gpio_hold_en(GPIO_NUM_17); // MOSFET enabling the battery power
   gpio_deep_sleep_hold_en(); // Needed to keep the battery power enabled during RTC sleep
 #endif // BOARD_ZECTRIX_NOTE4C
+#ifdef BOARD_SEEED_RETERMINAL_E1003
+// Hold the reset line of the GT911 touch controller low (active)
+// to keep it from wasting 4.5mA during the ESP32-S3's deep sleep
+  pinMode(GPIO_NUM_48, OUTPUT);
+  digitalWrite(GPIO_NUM_48, LOW);
+  gpio_hold_en(GPIO_NUM_48);
+  gpio_deep_sleep_hold_en();
+#endif // BOARD_SEEED_RETERMINAL_E1003
 
   esp_deep_sleep_start();
 }

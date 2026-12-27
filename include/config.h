@@ -4,7 +4,7 @@
 
 #define FW_MAJOR_VERSION 1
 #define FW_MINOR_VERSION 8
-#define FW_PATCH_VERSION 20
+#define FW_PATCH_VERSION 24
 
 // Helper macros for stringification
 #define STRINGIFY(x)     #x
@@ -40,7 +40,6 @@
 #define PREFERENCES_LAST_PATH_KEY            "last_path"
 #define PREFERENCES_PLAYLIST_ORDER_KEY       "playlist_order"
 #define PREFERENCES_BROWSE_PATH_KEY          "browse_path"
-#define MAX_CACHED_IMAGES                    30
 #define PREFERENCES_LAST_SLEEP_TIME          "last_sleep"
 #define PREFERENCES_CONNECT_API_RETRY_COUNT  "retry_count"
 #define PREFERENCES_CONNECT_WIFI_RETRY_COUNT "wifi_retry"
@@ -53,7 +52,9 @@
 
 #define DISPLAY_BMP_IMAGE_SIZE 48062 // in bytes - 62 bytes - header; 48000 bytes - bitmap (480*800 1bpp) / 8
 #define DEFAULT_IMAGE_SIZE     48000
-#if defined(BOARD_HAS_PSRAM)
+#if defined(BOARD_TRMNL_FRAME)
+#define MAX_IMAGE_SIZE 5500000
+#elif defined(BOARD_HAS_PSRAM)
 #define MAX_IMAGE_SIZE 750000 // Use PSRAM on the ESP32-S3/C5 (all X-class boards have PSRAM)
 #else
 #define MAX_IMAGE_SIZE 90000 // largest compressed image we can receive in static RAM
@@ -195,6 +196,7 @@ enum {
   EPD_42C,
   EPD_42_4CLR,
   EPD_397C,
+  EPD_315_6CLR,
 };
 
 /**

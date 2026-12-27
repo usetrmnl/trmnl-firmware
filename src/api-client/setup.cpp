@@ -79,7 +79,8 @@ ApiSetupResult fetchApiSetup(ApiSetupInputs &apiSetupInputs) {
                              .api_key = "",
                              .friendly_id = "",
                              .image_url = "",
-                             .message = ""},
+                             .message = "",
+                             .is_paired = false},
                           .error_detail = ""};
                     }
                   });

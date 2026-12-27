@@ -85,25 +85,36 @@ RSpec.describe "reTerminal E1002", env: "seeed_reTerminal_E1002" do
     end
   end
 
-  # Every pixel format png_draw_6clr decodes, reduced to the nearest ink.
+  # Every pixel format png_draw_6clr decodes, reduced to the nearest ink; 1-bit images to black and white.
   describe "PngFormats" do
     before { dev.reset }
 
-    def show(name, data, expected)
+    def show(name, data, expected, tolerance: 16)
       serve_png(name, data)
       dev.boot_asleep do |s|
         s.wait_for_deep_sleep(timeout: 30)
         refresh(s, "/img/#{name}.png")
-        expect(s).to show_image(expected, tolerance: 16, max_ratio: 0)
+        expect(s).to show_image(expected, tolerance:, max_ratio: 0)
       end
+    end
+
+    # 1-bit images take the panel's fast mode, which shows black (as a dark gray) and white only: every
+    # other ink comes out white.
+    def show_fast(name, data, color)
+      black = ->(x, y) { images.spectra6_quantize(*color.(x, y)) == inks[:black] }
+      show(name, data, images.png_rgb(->(x, y) { black.(x, y) ? inks[:black] : inks[:white] }),
+           tolerance: Golden::SPECTRA6_TOLERANCE)
     end
 
     # The firmware widens gray samples its own way: 1-bit white is 0x80, 2-bit tops out at 0xc0.
     def gray(bits, expand)
       top = (1 << bits) - 1
       level = ->(x, y) { ((x * (top + 1) / 800) + (y / 120)) % (top + 1) }
-      show("gray#{bits}", images.png_image(level, 800, 480, bits:),
-           images.expected_spectra6(->(x, y) { [expand.(level.(x, y))] * 3 }))
+      color = ->(x, y) { [expand.(level.(x, y))] * 3 }
+      data = images.png_image(level, 800, 480, bits:)
+      return show_fast("gray1", data, color) if bits == 1
+
+      show("gray#{bits}", data, images.expected_spectra6(color))
     end
 
     define_method(:indexed) do |bits|
@@ -117,7 +128,13 @@ RSpec.describe "reTerminal E1002", env: "seeed_reTerminal_E1002" do
     it("decodes 2-bit gray") { gray(2, ->(v) { v << 6 }) }
     it("decodes 4-bit gray") { gray(4, ->(v) { v * 17 }) }
     it("decodes 8-bit gray") { gray(8, ->(v) { v }) }
-    it("decodes a 1-bit palette") { indexed(1) }
+
+    it "decodes a 1-bit palette" do
+      palette = [inks[:black], inks[:red]]
+      color = ->(x, y) { palette[((x / 400) + (y / 120)) % 2] }
+      show_fast("pal1", images.png_palette(color, palette, bits: 1), color)
+    end
+
     it("decodes a 2-bit palette") { indexed(2) }
     it("decodes an 8-bit palette") { indexed(8) }
     it("decodes truecolor with alpha") { show("rgba", images.png_rgba(hues), images.expected_spectra6(hues)) }
@@ -128,9 +145,11 @@ RSpec.describe "reTerminal E1002", env: "seeed_reTerminal_E1002" do
       # Same 800x480 layout, access point name and QR code as the OG (all but the version line).
       sim(Builds.for_env("seeed_reTerminal_E1002"), erase: true, extra_args: ["--offline"]) do |s|
         s.wait(portal: true, timeout: 30)
-        s.wait(display_idle: true, min_refreshes: 3, settle_ms: 500, timeout: 30)
-        expect(s).to match_screenshot(Golden.path("setup_screen_body.png"), region: [0, 56, 800, 424])
-        expect(s).to match_screenshot(Golden.path("setup_screen_top_right.png"), region: [480, 0, 320, 56])
+        s.wait(display_idle: true, min_refreshes: 2, settle_ms: 500, timeout: 30)
+        { "setup_screen_body.png" => [0, 56, 800, 424],
+          "setup_screen_top_right.png" => [480, 0, 320, 56] }.each do |name, region|
+          expect(s).to match_screenshot(Golden.path(name), region:, tolerance: Golden::SPECTRA6_TOLERANCE)
+        end
       end
     end
   end

@@ -1,6 +1,7 @@
 #include "WifiCaptive.h"
 
 #include <WiFi.h>
+#include <esp_mac.h>
 #include <trmnl_log.h>
 #include <wifi_auth.h>
 #define _NO_DEV_CONFIG_
@@ -25,10 +26,11 @@ void WifiCaptive::setUpDNSServer(DNSServer &dnsServer, const IPAddress &localIP)
 }
 
 String WifiCaptive::getAPSSID() {
-  uint64_t mac = ESP.getEfuseMac();
+  // Not ESP.getEfuseMac(): on the ESP32-C5 it answers an 8-byte EUI-64, with FF:FE in the middle
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char macSuffix[7];
-  snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X", (uint8_t)(mac >> 24), (uint8_t)(mac >> 32),
-           (uint8_t)(mac >> 40));
+  snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X", mac[3], mac[4], mac[5]);
   return String(WIFI_SSID) + "-" + String(macSuffix);
 }
 
@@ -419,24 +421,36 @@ bool WifiCaptive::isSaved() {
   return _savedWifis[0].ssid != "";
 }
 
+// getString() logs an error for a missing key, and each error line blocks on the UART for several
+// ms. Slots saved by older firmware may lack the newer keys.
+static String readStringIfPresent(Preferences &preferences, const char *key) {
+  if (!preferences.isKey(key)) return String();
+  return preferences.getString(key, "");
+}
+
 void WifiCaptive::readWifiCredentials() {
   Preferences preferences;
   preferences.begin("wificaptive", true);
 
+  // Empty slots have no keys (writeWifiCredentials() removes them)
   for (int i = 0; i < WIFI_MAX_SAVED_CREDS; i++) {
+    if (!preferences.isKey(WIFI_SSID_KEY(i))) {
+      _savedWifis[i] = WifiCredentials{};
+      continue;
+    }
     _savedWifis[i].ssid = preferences.getString(WIFI_SSID_KEY(i), "");
-    _savedWifis[i].pswd = preferences.getString(WIFI_PSWD_KEY(i), "");
+    _savedWifis[i].pswd = readStringIfPresent(preferences, WIFI_PSWD_KEY(i));
     _savedWifis[i].is5GHz = preferences.getBool(WIFI_5GHZ_KEY(i), false);
     _savedWifis[i].isEnterprise = preferences.getBool(WIFI_ENT_KEY(i), false);
-    _savedWifis[i].username = preferences.getString(WIFI_USERNAME_KEY(i), "");
-    _savedWifis[i].identity = preferences.getString(WIFI_IDENTITY_KEY(i), "");
+    _savedWifis[i].username = readStringIfPresent(preferences, WIFI_USERNAME_KEY(i));
+    _savedWifis[i].identity = readStringIfPresent(preferences, WIFI_IDENTITY_KEY(i));
     // Load static IP settings
     _savedWifis[i].useStaticIP = preferences.getBool(WIFI_USE_STATIC_KEY(i), false);
-    _savedWifis[i].staticIP = preferences.getString(WIFI_STATIC_IP_KEY(i), "");
-    _savedWifis[i].gateway = preferences.getString(WIFI_STATIC_GW_KEY(i), "");
-    _savedWifis[i].subnet = preferences.getString(WIFI_STATIC_SN_KEY(i), "");
-    _savedWifis[i].dns1 = preferences.getString(WIFI_STATIC_DNS1_KEY(i), "");
-    _savedWifis[i].dns2 = preferences.getString(WIFI_STATIC_DNS2_KEY(i), "");
+    _savedWifis[i].staticIP = readStringIfPresent(preferences, WIFI_STATIC_IP_KEY(i));
+    _savedWifis[i].gateway = readStringIfPresent(preferences, WIFI_STATIC_GW_KEY(i));
+    _savedWifis[i].subnet = readStringIfPresent(preferences, WIFI_STATIC_SN_KEY(i));
+    _savedWifis[i].dns1 = readStringIfPresent(preferences, WIFI_STATIC_DNS1_KEY(i));
+    _savedWifis[i].dns2 = readStringIfPresent(preferences, WIFI_STATIC_DNS2_KEY(i));
   }
 
   int idx = preferences.getInt(WIFI_LAST_INDEX, 0);

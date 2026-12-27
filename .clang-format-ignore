@@ -5,8 +5,11 @@ lib/BQ27427/**
 lib/IQS323/**
 lib/trmnl_x/**
 
-# pre-generated constants
+# generated data headers (images, fonts, gzipped portal page); keep the
+# generators' output as-is
 include/fonts/**
+lib/wificaptive/src/WifiCaptivePage.h
+src/battery_hollow.h
 src/battery_small.h
 src/loading.h
 src/logo_big.h

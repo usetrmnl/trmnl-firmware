@@ -5,12 +5,25 @@
 #include <config.h>
 #include <device_id.h>
 #include <display.h>
+#ifdef BOARD_TRMNL_FRAME
+#include <draw_watch.h>
+#endif
 #include <epd_panel_rev.h>
 #include <globals.h>
+#ifdef BOARD_TRMNL_X
+#include <iqs323_task.h>
+#endif
 #include <power.h>
 #include <wifi_network.h>
 
 #include "logging_parcers.h"
+
+// Adds members to a Diagnostics dictionary.
+static void addDiagnostics(String &dictionary, const String &members) {
+  if (members.length() == 0) return;
+  if (dictionary.length() > 0) dictionary += ", ";
+  dictionary += members;
+}
 
 #define RESET_REASON_CASE(reason)                                                                                      \
   case reason:                                                                                                         \
@@ -81,6 +94,9 @@ ApiDisplayInputs createApiHeaders() {
   inputs.prevWakeTime = iPrevWakeTime;
   inputs.resetReason = resetReasonName(esp_reset_reason());
   if (last_panel_power_on_ms) inputs.diagnostics = "panel_power_ms=" + String(last_panel_power_on_ms);
+#ifdef BOARD_TRMNL_FRAME
+  inputs.diagnostics = drawWatchDiagnostics();
+#endif
   inputs.usbStatus = power().usbStatus();
   inputs.chargingStatus = power().chargingStatus();
 
@@ -97,7 +113,12 @@ ApiDisplayInputs createApiHeaders() {
   inputs.gaugeHealth = battery().readGaugeHealth();
   inputs.gaugeCapacityRemain = battery().readGaugeCapacityRemain();
   inputs.gaugeCapacityFull = battery().readGaugeCapacityFull();
+  addDiagnostics(inputs.diagnostics, iqs323_task_read_diagnostics());
 #endif // BOARD_TRMNL_X
+
+  // The feature flags in force, so the server can tell which devices a flag has reached.
+  String features = featureFlags.names();
+  if (features.length() > 0) addDiagnostics(inputs.diagnostics, "features=\"" + features + "\"");
 
   return inputs;
 }

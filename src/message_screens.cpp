@@ -38,7 +38,7 @@ static void draw_modem_flashing_message(void) {
 static void draw_panel_power_checking_message(void) {
   draw_centered_line("Checking panel power...", 430);
   draw_centered_line("This takes about 1 minute.", 500);
-  draw_centered_line("Still here after 3 minutes: the unit FAILED.", 570);
+  draw_centered_line("Still here after 5 minutes: the unit FAILED.", 570);
 }
 
 static void draw_panel_power_result_message(const char *message_text) {
@@ -709,7 +709,7 @@ static void draw_mac_not_registered_setup_message(String message) {
 // Refreshes the panel with the finished setup message
 static void present_setup_message(void) {
 #ifdef BB_EPAPER
-  if (!display_update_epaper(REFRESH_FULL, true, true, PLANE_0)) {
+  if (!display_update_epaper(REFRESH_FAST, true, true, PLANE_0)) {
     Log_error("display_show_msg2: e-paper update failed");
     bbep.freeBuffer();
     return;

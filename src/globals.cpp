@@ -7,6 +7,7 @@ PreferencesPersistence preferencesPersistence(preferences);
 StoredLogs storedLogs(LOG_MAX_NOTES_NUMBER / 2, LOG_MAX_NOTES_NUMBER / 2, PREFERENCES_LOG_KEY,
                       PREFERENCES_LOG_BUFFER_HEAD_KEY, preferencesPersistence);
 RefreshInterval refreshInterval(preferencesPersistence);
+FeatureFlags featureFlags(preferencesPersistence);
 FirmwareUpdateService firmwareUpdateService(preferencesPersistence, systemClock(), WIFI_CONNECTION_RSSI);
 
 // --- Image download / API state ---

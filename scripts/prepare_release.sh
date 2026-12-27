@@ -6,6 +6,7 @@ TRMNL_ENVS=(
     trmnl
     trmnl_4clr
     TRMNL_X
+    trmnl_frame
 )
 
 BYOD_ENVS=(

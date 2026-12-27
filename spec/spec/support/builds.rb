@@ -40,15 +40,23 @@ module Builds
   # The release before that: the one most TRMNL X are unboxed on in shipment mode.
   def factory_release = releases_below[-2]
 
-  # Release tags below this firmware's version, oldest first. A shallow checkout (CI) has no tags:
-  # then origin's.
+  # Release tags below this firmware's version, oldest first. A shallow checkout (CI) has no tags, or
+  # only the one it was started for: then origin's.
   def releases_below
     @releases_below ||= begin
-      current = Gem::Version.new(fw_version)
-      tags = `git -C #{FIRMWARE} tag -l "v*"`.split
-      tags = `git -C #{FIRMWARE} ls-remote --tags --refs origin "v*"`.scan(%r{refs/tags/(\S+)}).flatten if tags.empty?
-      tags.grep(/\Av\d+\.\d+\.\d+\z/).select { Gem::Version.new(_1[1..]) < current }.sort_by { Gem::Version.new(_1[1..]) }
+      below = releases_among(`git -C #{FIRMWARE} tag -l "v*"`.split)
+      if below.size < 2 # previous_release and factory_release
+        remote = `git -C #{FIRMWARE} ls-remote --tags --refs origin "v*"`
+        below = releases_among(remote.scan(%r{refs/tags/(\S+)}).flatten)
+      end
+      below
     end
+  end
+
+  # The release tags in `tags` below this firmware's version, oldest first.
+  def releases_among(tags)
+    current = Gem::Version.new(fw_version)
+    tags.grep(/\Av\d+\.\d+\.\d+\z/).select { Gem::Version.new(_1[1..]) < current }.sort_by { Gem::Version.new(_1[1..]) }
   end
 
   # The TRMNL_X build of release `tag` (rake "firmware:build_release[<tag>]").

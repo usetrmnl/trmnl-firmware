@@ -24,6 +24,9 @@
 FASTEPD bbep;
 #else
 BBEPAPER bbep;
+#ifdef BOARD_TRMNL_FRAME
+#include "frame.h"
+#endif // BOARD_TRMNL_FRAME
 #endif // !PARALLEL_EPD
 
 #ifdef PARALLEL_EPD
@@ -41,6 +44,7 @@ void display_set_power_good_timeout_ms(uint32_t ms) {
 }
 #endif
 
+// clang-format off
 const uint8_t u8_graytable[] = {
 /* 0 */  0, 0, 0, 0, 0, 0, 1, 1, 1, 
 /* 1 */  0, 0, 1, 1, 1, 2, 2, 1, 1, 
@@ -95,28 +99,33 @@ bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t 
     display_apply_light_sleep(bLightSleepWanted);
   }
 #endif
+#ifdef BOARD_TRMNL_FRAME
+  FrameUpdate((uint8_t *)bbep.getBuffer(), (writePlane) ? REFRESH_FAST : REFRESH_FULL);
+#else
+  // Without a fast mode, bb_epaper would skip the init sequence, which also turns the panel's power back on
+  if (refreshMode == REFRESH_FAST && !bbep.hasFastRefresh()) refreshMode = REFRESH_FULL;
   if (writePlane) {
-    bbep.writePlane(plane);
+    Log_info("Writing memory plane to EPD");
+    bbep.writePlane(plane, false, refreshMode);
   }
-  if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
-    Log_info("Color EPD, must use full refresh mode");
-    refreshMode = REFRESH_FULL;
-    if (bbep.capabilities() & BBEP_7COLOR) {
-      wait = true;
-    }
-  } else if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
+  if (refreshMode == REFRESH_PARTIAL && !bCanDoPartial) {
     refreshMode = REFRESH_FAST;
     Log_info("Can't do partial refresh, no previous image");
   } else if (refreshMode == REFRESH_PARTIAL) {
     Log_info("Have valid previous image in EPD memory, doing partial refresh");
   }
+  Log_info("bbep.refresh() with mode %d", refreshMode);
   bbep.refresh(refreshMode, wait);
     // The next update can be a partial update because the current is 1-bpp and stays in the EPD RAM
   bCanDoPartial = (bbep.getPanelType() == dpList[pDevice->panel_set][iTempProfile].OneBit);
+#endif // !BOARD_TRMNL_FRAME
   return true;
 }
 
 static void display_select_one_bit_panel(bool only_if_changed = false) {
+#ifdef BOARD_TRMNL_FRAME
+  (void)only_if_changed;
+#else
   bool custom_pins = pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0;
   int one_bit = dpList[pDevice->panel_set][custom_pins ? iTempProfile : 0].OneBit;
   if (only_if_changed && bbep.getPanelType() == one_bit) {
@@ -129,13 +138,26 @@ static void display_select_one_bit_panel(bool only_if_changed = false) {
   } else {
     bbep.begin(one_bit);
   }
+#endif // !FRAME
 }
 
 // Message screens are 1-bit
 void display_prepare_message(void) {
+#ifdef BOARD_TRMNL_FRAME
+  // The Frame keeps its 4-bit virtual surface (display_init) and draws messages into it
+  if (!bbep.getBuffer()) {
+    Log_info("Local framebuffer needs to be allocated");
+    if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+      Log_error("bbep.allocBuffer() failed!");
+    }
+  }
+#else
   display_select_one_bit_panel(true);
   bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+  // Always a buffer of its own: after a BMP, getBuffer() still points into the freed HTTP body
+  // (draw_image's setBuffer)
   bbep.allocBuffer(false);
+#endif // BOARD_TRMNL_FRAME
 }
 
 #endif // BB_EPAPER
@@ -205,7 +227,12 @@ void display_init(void) {
     bbep.initIO(pDevice->epd_dc_pin, pDevice->epd_rst_pin, pDevice->epd_busy_pin, pDevice->epd_cs_pin,
                 pDevice->epd_mosi_pin, pDevice->epd_sck_pin, 8000000);
   } else { // it's a pre-defined PCB+display in bb_epaper
+#ifdef BOARD_TRMNL_FRAME
+    bbep.createVirtual(2560, 1440, BBEP_7COLOR); // create memory buffer to draw full EPD image into
+    Log_info("Created virtual ePaper surface (2560x1440) for frame");
+#else
     bbep.begin(dpList[pDevice->panel_set][0].OneBit);
+#endif
   }
   if (strcmp(DEVICE_MODEL, "seeed_sticky_b") == 0 && bbep.testPanelType() == BBEP_CHIP_SSD16xx) {
     // New 3.97" panel needs a different ePaper configuration
@@ -272,12 +299,14 @@ void display_wipe(void) {
   int refreshCount = 60;
 #endif
 
+#ifndef BOARD_TRMNL_FRAME
   bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit);
   bbep.fillScreen(BBEP_WHITE);
   for (int i = 0; i < refreshCount; i++) {
     bbep.refresh(REFRESH_FULL); // 2 to 3 minutes of Black/White clearing of the display
   }
   bbep.sleep((bbep.capabilities() & BBEP_4COLOR) ? DEEP_SLEEP : LIGHT_SLEEP);
+#endif // !BOARD_TRMNL_FRAME
 #else
   int rc = BBEP_SUCCESS;
   bbep.setMode(BB_MODE_1BPP);
@@ -353,6 +382,15 @@ uint16_t display_height() { return bbep.height(); }
  */
 uint16_t display_width() { return bbep.width(); }
 
+#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
+// A BMP can't be the framebuffer itself on a bigger panel (reTerminal E1004): bb_epaper would read past its end
+static bool bmp_is_smaller_than_panel(const uint8_t *bmp) {
+  const int width = bmp[18] | (bmp[19] << 8);
+  const int height = bmp[22] | (bmp[23] << 8);
+  return width <= bbep.width() && height <= bbep.height() && (width < bbep.width() || height < bbep.height());
+}
+#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
+
 // Draws a PNG, JPEG, Group5 or BMP image into the panel driver and picks the refresh mode it needs;
 // false when there was no memory to draw it
 static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, bool *pAlloc) {
@@ -373,6 +411,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
     Log_info("Drawing PNG");
     iRefreshMode = png_to_epd(image_buffer, data_size, false);
     if (iRefreshMode < 0) return false; // no decoder memory, no frame buffer, or PNGdec rejected the file
+#ifdef BOARD_TRMNL_FRAME
+    // png_to_epd() leaves its framebuffer for FrameUpdate(); refresh_epaper() frees it after the update so the
+    // next image doesn't allocate a second one
+    bAlloc = true;
+#endif // BOARD_TRMNL_FRAME
   } else if (MOTOSHORT(image_buffer) == 0xffd8) {
     Log_info("Drawing JPEG");
     iRefreshMode = jpeg_to_epd(image_buffer, data_size);
@@ -380,10 +423,12 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
   } else // uncompressed BMP or Group5 compressed image
   {
     if (*(uint16_t *)image_buffer == BB_BITMAP_MARKER) {
-            // G5 compressed image
+      // G5 compressed image
       BB_BITMAP *pBBB = (BB_BITMAP *)image_buffer;
 #ifdef BB_EPAPER
+#ifndef BOARD_TRMNL_FRAME
       bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+#endif // !BOARD_TRMNL_FRAME
       if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
         Log_info("Error allocating bb_epaper frame buffer");
         return false;
@@ -404,6 +449,18 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
       display_draw_battery_icon(bbep.width() - DISPLAY_BATTERY_ICON_W - DISPLAY_BATTERY_ICON_MARGIN,
                                 DISPLAY_BATTERY_ICON_MARGIN);
 #endif // BOARD_TRMNL_X
+#if defined(BB_EPAPER) && !defined(BOARD_TRMNL_FRAME)
+    } else if (bmp_is_smaller_than_panel(image_buffer)) {
+      bbep.setMemoryMode(BBEP_MODE_1BPP); // use 1-bit mode to save memory
+      if (bbep.allocBuffer(false) != BBEP_SUCCESS) {
+        Log_error("Error allocating bb_epaper frame buffer");
+        return false;
+      }
+      bAlloc = true;
+      bbep.fillScreen(BBEP_WHITE);
+      const bool bReversed = bmpIsPaletteReversed(image_buffer); // palette may be [white, black]
+      bbep.loadBMP(image_buffer, 0, 0, bReversed ? BBEP_BLACK : BBEP_WHITE, bReversed ? BBEP_WHITE : BBEP_BLACK);
+#endif // BB_EPAPER && !BOARD_TRMNL_FRAME
     } else {
          // This work-around is due to a lack of RAM; the correct method would be to use loadBMP()
       const int iBmpWidth = image_buffer[18] | (image_buffer[19] << 8);
@@ -417,8 +474,11 @@ static bool draw_image(uint8_t *image_buffer, int data_size, int *pRefreshMode, 
 #endif // BB_EPAPER
     }
 #ifdef BB_EPAPER
-    bbep.writePlane(); // send image data to the EPD (converting it if needed to 4/6-clr)
     iRefreshMode = REFRESH_PARTIAL;
+    if (bbep.capabilities() & (BBEP_3COLOR | BBEP_4COLOR | BBEP_7COLOR)) {
+      iRefreshMode = REFRESH_FAST; // try fast refresh for B/W content
+    }
+    bbep.writePlane(PLANE_0, false, iRefreshMode); // send image data to the EPD (converting it if needed to 4/6-clr)
 #endif // BB_EPAPER
     iUpdateCount = 1; // use partial update
   }
@@ -484,7 +544,11 @@ static bool refresh_epaper(int iRefreshMode, bool bWait, bool bAlloc) {
         // Seeed Sticky: fast refresh on this panel isn't working and full refresh = fast
     iRefreshMode = REFRESH_FULL;
   }
-  if (!display_update_epaper(iRefreshMode, bWait, bAlloc)) {
+  bool bWritePlane = bAlloc;
+#ifdef BOARD_TRMNL_FRAME
+  bWritePlane &= (iRefreshMode != REFRESH_FULL);
+#endif // BOARD_TRMNL_FRAME
+  if (!display_update_epaper(iRefreshMode, bWait, bWritePlane)) {
     Log_error("display_show_image: e-paper update failed");
     if (bAlloc) {
       bbep.freeBuffer();
@@ -560,7 +624,9 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
   save_temp_profile_from_api();
   save_missing_clock_fix_from_api();
 #ifdef BB_EPAPER
+#ifndef BOARD_TRMNL_FRAME
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
+#endif // !BOARD_TRMNL_FRAME
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
     return;
   }

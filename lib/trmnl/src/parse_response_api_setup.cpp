@@ -15,13 +15,15 @@ ApiSetupResponse parseResponse_apiSetup(String &payload) {
         .api_key = "",
         .friendly_id = "",
         .image_url = "",
-        .message = ""};
+        .message = "",
+        .is_paired = false};
   }
 
   ApiSetupResponse response;
   response.status = doc["status"].as<int>();
   response.message = doc["message"] | "";
   response.image_url = doc["image_url"] | "";
+  response.is_paired = doc["is_paired"] | false;
 
   if (response.status != 200) {
     Log_info("status FAIL.");

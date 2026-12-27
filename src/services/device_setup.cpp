@@ -19,7 +19,9 @@ DeviceSetupResult DeviceSetup::perform() {
   _result = DeviceSetupResult();
   performApiSetup();
   if (_result.outcome == DeviceSetupOutcome::Success) {
-    if (_result.imageUrl.isEmpty()) {
+    if (_result.isPaired) {
+      Log_info("Already linked to an account, skipping the setup screen");
+    } else if (_result.imageUrl.isEmpty()) {
       _result.friendlyId = _persistence.readString(PREFERENCES_FRIENDLY_ID, PREFERENCES_FRIENDLY_ID_DEFAULT);
       _result.showSetupScreen = true;
     } else {
@@ -105,6 +107,7 @@ void DeviceSetup::performApiSetup() {
     _result.message = apiResponse.message;
     Log.info("%s [%d]: message - %s\r\n", __FILE__, __LINE__, _result.message.c_str());
 
+    _result.isPaired = apiResponse.is_paired;
     _result.outcome = DeviceSetupOutcome::Success;
   } else if (url_status == 404) {
     Log_info("MAC Address is not registered on server");

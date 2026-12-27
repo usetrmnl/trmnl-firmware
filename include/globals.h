@@ -6,6 +6,7 @@
 #include <config.h>
 #include <display.h>
 #include <esp_sleep.h>
+#include <feature_flags.h>
 #include <preferences_persistence.h>
 #include <refresh_interval.h>
 #include <services/firmware_update.h>
@@ -26,6 +27,7 @@ extern Preferences preferences;
 extern PreferencesPersistence preferencesPersistence;
 extern StoredLogs storedLogs;
 extern RefreshInterval refreshInterval;
+extern FeatureFlags featureFlags;
 extern FirmwareUpdateService firmwareUpdateService;
 
 // --- Image download / API state ---

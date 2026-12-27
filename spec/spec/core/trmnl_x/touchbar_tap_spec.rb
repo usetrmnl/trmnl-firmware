@@ -165,6 +165,36 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
       end
     end
 
+    # A bar that reads as touched with no finger on it kept Xs awake for days, fetching every
+    # refresh until the battery ran flat.
+    it "a bar that stays touched lets it sleep 2 min after the last tap" do
+      tapped_awake do |s, c|
+        # The touch's start is a tap with its own fetch; the touch never ends
+        dev.mock.next_request("/api/display", timeout: 15) { s.touch_down("left") }
+        tapped_at = s.status["sim_time_s"]
+        fetches = dev.mock.count("/api/display")
+        st = s.wait(state: "deep_sleep", timeout: 120)["status"]
+        expect(st["sim_time_s"] - tapped_at).to be_within(3).of(120)
+        expect(s.console(c).join("\n")).to match(/No tap for 120 s/)
+        expect(dev.mock.count("/api/display")).to eq(fetches)
+      ensure
+        s.touch_up("left")
+      end
+    end
+
+    it "a tap while the bar stays touched starts the 2 min again" do
+      tapped_awake do |s|
+        s.touch_down("left")
+        s.pass(100, timeout: 120)
+        dev.mock.next_request("/api/display", timeout: 30) { s.touch("right", ms: 150) }
+        tapped_at = s.status["sim_time_s"]
+        st = s.wait(state: "deep_sleep", timeout: 120)["status"]
+        expect(st["sim_time_s"] - tapped_at).to be_within(5).of(120)
+      ensure
+        s.touch_up("left")
+      end
+    end
+
     # A short refresh, e.g. the server's "Catching you up" screen, comes due while it's still awake:
     # it fetches the screen again, without an arrow as no tap asked.
     it "fetches a refresh that comes due while awake" do
@@ -239,12 +269,96 @@ RSpec.describe "TRMNL X touch bar: tap mode", env: "TRMNL_X" do
       end
     end
 
+    # count_tap_and_recalibrate_if_too_many (src/touchbar_actions.cpp): this many taps mean the bar may be
+    # touching itself, and a recalibration stops it, as a reset does. A finger still on the bar would be
+    # calibrated in as the new baseline, so the 20th tap is held and the recalibration waits for its release.
+    it "recalibrates the touch bar after the 20th tap in 4 hours is released, and a tap still wakes the X" do
+      tapped_awake do |s, c|
+        19.times do |n|
+          expect(s.console(c).grep(/recalibrating/)).to be_empty, "not after #{n + 1} taps"
+          since = s.status["console_total"]
+          dev.mock.next_request("/api/display", timeout: 15) { s.touch("right", ms: n == 18 ? 1000 : 150) }
+          s.wait(console: /display_show_image end/, since:, timeout: 15)
+          s.wait(display_idle: true, settle_ms: 300, timeout: 15)
+        end
+        s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
+        before_reinit = s.console(c).take_while { !_1.include?("IQS323 Task: Reinit requested") }
+        expect(before_reinit.grep(/publish snapshot/).last).to match(/ch2=0/)
+        recalibrations = s.console(c).grep(/^E: .*Touch bar: 20 taps in \d+ s - recalibrating. touch_chip=.*touch2="/)
+        expect(recalibrations.size).to eq(1)
+        s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
+        dev.mock.next_request("/api/display", timeout: 30) { s.touch("right", ms: 150) }
+      end
+    end
+
     it "a timer wake doesn't stay awake" do
       boot_two_images do |s|
         c = s.status["console_total"]
         s.wake
         s.wait(state: "deep_sleep", timeout: 30)
         expect(s.console(c).join("\n")).not_to match(/Staying awake/)
+      end
+    end
+  end
+
+  # A pad that drifts off its baseline taps itself, asleep or awake, until a recalibration (the IQS323's
+  # full init) puts it back: count_tap_and_recalibrate_if_too_many (src/touchbar_actions.cpp) does one on
+  # the 20th tap in 4 hours. The simulator's touch_bar_drift fault drifts a pad 11% below its long-term
+  # average, as on 72070, and the chip's reset or re-ATI ends it.
+  describe "DriftingBar" do
+    include_context "provisioned X"
+
+    # The pad's counts and LTA in a Diagnostics header (iqs323_task_read_diagnostics)
+    def pad_reading(req, pad) = req.headers["Diagnostics"].match(/touch#{pad}="(\d+) (\d+)/).captures.map(&:to_i)
+
+    # The bar taps once, waking the X, which sleeps again 20 s later; then it taps every 0.5 s. The first
+    # tap of each burst wakes the X, counted with the earlier ones from RTC memory, and each after it keeps
+    # the X awake 20 s more: a bar tapping itself like this would keep it awake and fetching for good.
+    # Each wake asks for a screen, which pushes the 300 s refresh back, so no timer wake's full init comes.
+    it "recalibrates a bar that taps itself, counting its wakes across deep sleep, and it lets the X sleep" do
+      boot_two_images do |s|
+        c = s.status["console_total"]
+        n = dev.mock.cursor
+        boots = s.status["boot_count"]
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 60_000 })
+        s.wait(console: /Back button tapped/, since: c, timeout: 90)
+        s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 500 })
+        s.wait(console: /Touch bar: 20 taps in/, since: c, timeout: 120)
+        s.wait(console: /IQS323 Task: Reinit successful/, since: c, timeout: 15)
+        s.wait(state: "deep_sleep", timeout: 60, settle_ms: 500)
+
+        errors = s.console(c).grep(/^E: .*Touch bar: 20 taps in/)
+        expect(errors.size).to eq(1)
+        expect(s.status["boot_count"] - boots).to eq(2)
+        fetches = dev.mock.requests.drop(n).select { _1.path == "/api/display" }
+        expect(fetches.map { pad_reading(_1, 0) }).to include(satisfy { |counts, lta| counts < lta })
+
+        fetched = dev.mock.cursor
+        st = s.pass(60)
+        expect(st["state"]).to eq("deep_sleep")
+        expect(st["boot_count"] - boots).to eq(2)
+        expect(dev.mock.paths.drop(fetched)).to eq([])
+      end
+    end
+
+    # The menu's 15 s timeout restarts on every input (run_menu_screen, src/menu.cpp), so a bar tapping
+    # itself every few seconds would keep it open; MENU_MAX_OPEN_MS closes it after 2 minutes in all.
+    it "closes the menu on a bar that taps itself in it, after 2 minutes" do
+      boot_two_images do |s, _one, two|
+        n = dev.mock.cursor
+        c = s.status["console_total"]
+        s.touch("center", ms: 150)
+        s.wait(console: /menu_show_screen end/, since: c, timeout: 30)
+        opened = s.status["sim_time_s"]
+        s.set_faults(touch_bar_drift: { zone: 0, every_ms: 3000 })
+        s.wait(console: /Menu: timeout - closing/, since: c, timeout: 180)
+        expect(s.status["sim_time_s"] - opened).to be_within(10).of(120)
+        s.clear_faults
+        s.wait(state: "deep_sleep", timeout: 90, settle_ms: 500)
+
+        expect(s).to show_image(two, tolerance: 64, max_ratio: 0)
+        expect(dev.mock.paths.drop(n)).to eq([])
       end
     end
   end
