@@ -12,6 +12,7 @@ General.describe "HTTPS" do
   def onboard(mock, *extra_args, **fields)
     sim(erase: true, extra_args: ["--offline", *extra_args]) do |s|
       s.wait(portal: true, timeout: 40)
+      s.portal_enable_verbose_logging
       s.portal_connect("TRMNL-Sim", "any-password", server: mock.device_url, **fields)
       mock.wait_for_request("/api/display", timeout: 40)
       s.wait(state: "deep_sleep", timeout: 30)
@@ -102,8 +103,9 @@ General.describe "HTTPS" do
         socket&.close
       end
 
-      it "0.0.0.0 fails at once" do
-        expect(console_of_wake("--dns", "trmnl.app=0.0.0.0")).to include("DNS answered 0.0.0.0 for trmnl.app")
+      it "0.0.0.0 fails at once and is named in the stored error", :smoke do
+        expect(console_of_wake("--dns", "trmnl.app=0.0.0.0"))
+          .to match(/HTTP GET failed after 5 attempts: .*DNS answered 0\.0\.0\.0 for trmnl\.app/)
       end
 
       it "a failed lookup is not logged as an answer" do

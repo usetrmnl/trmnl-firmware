@@ -183,9 +183,10 @@ void HttpRetryRequest::applyRequestSettings(HTTPClient &https, const String &hop
 
 https_request_err_e HttpRetryRequest::attemptWiFi() {
   ensureWifiConnected(); // a long panel refresh in light sleep can drop the connection
+  String dnsError;
   return withHttp(
     _config.url,
-    [this](HTTPClient *https, HttpError error) -> https_request_err_e {
+    [this, &dnsError](HTTPClient *https, HttpError error) -> https_request_err_e {
       if (error == HttpError::HTTPCLIENT_WIFICLIENT_ERROR || !https) {
         _errorDetail = "Unable to create WiFiClient";
         Log_error_serial("%s", _errorDetail.c_str());
@@ -217,6 +218,7 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
       if (code < 0 ||
           !(code == HTTP_CODE_OK || code == HTTP_CODE_MOVED_PERMANENTLY || code == HTTP_CODE_TOO_MANY_REQUESTS)) {
         _errorDetail = "HTTP Client failed with error: " + https->errorToString(code) + "(" + String(code) + ")";
+        if (dnsError.length() > 0) _errorDetail += ", " + dnsError;
         Log_error_serial("[HTTPS] GET... failed, error: %s", _errorDetail.c_str());
         return HTTPS_RESPONSE_CODE_INVALID;
       }
@@ -225,7 +227,7 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
       _contentType = https->header("Content-Type");
       return readWiFiBody(*https, https->getSize());
     },
-    /*resumable=*/true);
+    /*resumable=*/true, &dnsError);
 }
 
 https_request_err_e HttpRetryRequest::readWiFiBody(HTTPClient &https, int contentLength) {

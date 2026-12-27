@@ -18,6 +18,13 @@ bool isSameOrigin(const String &url, const String &base) {
   return url.startsWith(base);
 }
 
+String dnsFailureReason(const String &host, bool found, const String &address) {
+  if (!found) return "DNS gave no usable address for " + host;
+  if (address == "0.0.0.0" || address.indexOf(':') != -1)
+    return "DNS answered " + address + " for " + host + ": not a usable IPv4 address";
+  return "";
+}
+
 const char *sniffImageContentType(const uint8_t *data, size_t len) {
   if (!data) return nullptr;
   if (len >= 2 && data[0] == 'B' && data[1] == 'M') return "image/bmp";

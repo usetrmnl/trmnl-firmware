@@ -114,6 +114,27 @@ void test_no_retry_above_5xx(void) { TEST_ASSERT_FALSE(shouldFastRetry(600, HTTP
 
 void test_retry_body_cut_short_after_ok(void) { TEST_ASSERT_TRUE(shouldFastRetry(200, HTTPS_TIMED_OUT)); }
 
+// --- dnsFailureReason ------------------------------------------------------
+
+void test_dns_failed_lookup_names_the_host(void) {
+  TEST_ASSERT_EQUAL_STRING("DNS gave no usable address for trmnl.app",
+                           dnsFailureReason("trmnl.app", false, "0.0.0.0").c_str());
+}
+
+void test_dns_zero_address_is_not_usable(void) {
+  TEST_ASSERT_EQUAL_STRING("DNS answered 0.0.0.0 for trmnl.app: not a usable IPv4 address",
+                           dnsFailureReason("trmnl.app", true, "0.0.0.0").c_str());
+}
+
+void test_dns_ipv6_address_is_not_usable(void) {
+  TEST_ASSERT_EQUAL_STRING("DNS answered 2001:db8::1 for trmnl.app: not a usable IPv4 address",
+                           dnsFailureReason("trmnl.app", true, "2001:db8::1").c_str());
+}
+
+void test_dns_ipv4_address_is_usable(void) {
+  TEST_ASSERT_EQUAL_STRING("", dnsFailureReason("trmnl.app", true, "10.0.2.2").c_str());
+}
+
 // --- runner ----------------------------------------------------------------
 
 void setUp(void) {}
@@ -143,6 +164,10 @@ void process() {
   RUN_TEST(test_no_retry_deterministic_client_errors);
   RUN_TEST(test_no_retry_above_5xx);
   RUN_TEST(test_retry_body_cut_short_after_ok);
+  RUN_TEST(test_dns_failed_lookup_names_the_host);
+  RUN_TEST(test_dns_zero_address_is_not_usable);
+  RUN_TEST(test_dns_ipv6_address_is_not_usable);
+  RUN_TEST(test_dns_ipv4_address_is_usable);
   UNITY_END();
 }
 

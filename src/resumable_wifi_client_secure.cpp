@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <esp32-hal-log.h>
 #include <esp_arduino_version.h>
+#include <http_utils.h>
 #include <lwip/sockets.h>
 #include <mbedtls/error.h>
 #include <mbedtls/ssl.h>
@@ -150,10 +151,11 @@ int ResumableWiFiClientSecure::connect(IPAddress ip, uint16_t port) { return con
 
 int ResumableWiFiClientSecure::connect(const char *host, uint16_t port) {
   IPAddress address;
-  if (WiFi.hostByName(host, address) != 1) return 0; // a failed lookup returns an error code on core 3.x, not 0
-  // DNS filters answer 0.0.0.0 to block a name, and an IPv6 address converts to 0 (rwcs_start is IPv4 only).
-  if ((uint32_t)address == 0) {
-    log_e("DNS answered %s for %s: not a usable IPv4 address", address.toString().c_str(), host);
+  bool found = WiFi.hostByName(host, address) == 1; // a failed lookup returns an error code on core 3.x, not 0
+  String dnsError = dnsFailureReason(host, found, address.toString());
+  if (dnsError.length() > 0) {
+    log_e("%s", dnsError.c_str());
+    if (_dnsError) *_dnsError = dnsError;
     return 0;
   }
   return connectResumable(address, port, host);

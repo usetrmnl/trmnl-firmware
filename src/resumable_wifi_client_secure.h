@@ -12,9 +12,13 @@
 // different host, so a saved session is useless there.
 class ResumableWiFiClientSecure : public WiFiClientSecure {
 public:
+  // `dnsError`, if given, receives the reason when connect() fails on the DNS lookup.
+  explicit ResumableWiFiClientSecure(String *dnsError = nullptr) : _dnsError(dnsError) {}
   int connect(IPAddress ip, uint16_t port) override;
   int connect(const char *host, uint16_t port) override;
 
 private:
   int connectResumable(IPAddress ip, uint16_t port, const char *host);
+
+  String *_dnsError;
 };
