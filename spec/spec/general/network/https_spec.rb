@@ -36,6 +36,23 @@ General.describe "HTTPS" do
         end
       end
     end
+
+    # The framework waits 120 s for a handshake unless withHttp() sets its own limit, and a wake makes
+    # up to 5 attempts. The device reports how long that wake took at its next check-in.
+    it "gives up early on a server that never answers the handshake" do
+      device_mock(tls: true) do |mock|
+        onboard(mock) do |s|
+          s.set_net_faults(tcp_cut: { after_bytes: 1, stall: true })
+          s.wake
+          s.wait(state: "running", timeout: 10)
+          s.wait(state: "deep_sleep", timeout: 60)
+          s.clear_faults
+          checkin = refresh(s, mock).find { _1.path == "/api/display" }
+          wake_ms = checkin.headers["Wake-Time"].to_i
+          expect(wake_ms).to be_between(30_000, 200_000)
+        end
+      end
+    end
   end
 
   describe "TrmnlApp" do
