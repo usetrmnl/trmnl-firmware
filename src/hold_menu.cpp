@@ -52,35 +52,16 @@ static HoldMenuState hold_menu_state(unsigned long held) {
 
 enum HoldRefresh { HOLD_DRIVE_ALL, HOLD_DRIVE_CHANGED };
 
-// bb_epaper's partial refresh drives white, then black: about 1.3 s, too slow for a step a second.
-// This drives both at once, in about 0.6 s.
-static void load_hold_waveform(HoldRefresh refresh) {
-  const uint8_t FRAMES = 30; // at 50 Hz, as many as bb_epaper gives each color
-  const uint8_t NONE = 0x00, TO_BLACK = 0x40, TO_WHITE = 0x80;
-  const bool all = refresh == HOLD_DRIVE_ALL;
-  const struct {
-    uint8_t cmd, drive;
-  } luts[] = {
-      {UC8151_LUT_VCOM, NONE},   {UC8151_LUT_WW, all ? TO_WHITE : NONE}, {UC8151_LUT_BW, TO_WHITE},
-      {UC8151_LUT_WB, TO_BLACK}, {UC8151_LUT_BB, all ? TO_BLACK : NONE}, {UC8151_LUT_VCOM2, NONE},
-  };
-  for (const auto &lut : luts) {
-    uint8_t rows[42] = {lut.drive, FRAMES, 1, 0, 0, 1}; // drive, then one frame to discharge
-    bbep.writeCmd(lut.cmd);
-    bbep.writeData(rows, sizeof(rows));
-  }
-}
-
 static bool begin_hold_box(void) {
   if (hold_box_active) return true;
   if (pDevice->panel_set != EPD_75) return false;
   display_init();
   // The original panel's setup for every temperature profile: profile A's uses the panel's built-in waveform, which
   // looks bad here. The panel stays on between steps.
-  const int panel_type = bbep.getPanelType();
+//  const int panel_type = bbep.getPanelType();
   bbep.setPanelType(EP75_800x480);
   bbep.sendInit(REFRESH_PARTIAL);
-  bbep.setPanelType(panel_type);
+//  bbep.setPanelType(panel_type);
   display_prepare_message();
   hold_box_active = true;
   DisplayedImage::cover(); // redraw the image even if the server sends the same one
@@ -112,8 +93,6 @@ static void draw_hold_text(const char *text, int center_x, int baseline) {
   bbep.drawString(text, center_x - r.w / 2, baseline);
 }
 
-// The panel (UC8179) keeps its image through deep sleep, so only the box's window is written and refreshed.
-// writeRegion() enters partial-window mode (PTIN); hold_menu_end() leaves it. Doesn't wait for the refresh.
 static void draw_hold_menu(const HoldMenuState &state) {
   const int item = state.item;
   const char *const items[] = {"Special function", "Settings", "Reset"};
@@ -125,7 +104,7 @@ static void draw_hold_menu(const HoldMenuState &state) {
   if (!begin_hold_box()) return;
   bbep.setFont(nicoclean_8);
   bbep.setTextColor(BBEP_BLACK, BBEP_WHITE);
-
+  bbep.fillScreen(BBEP_WHITE);
   // With the cursor at 0, r.y is minus the ascent
   BB_RECT item_r, help_r;
   bbep.setCursor(0, 0);
@@ -146,9 +125,20 @@ static void draw_hold_menu(const HoldMenuState &state) {
   const int win_x = ((bbep.width() - win_w) / 2) & ~7;
   const int win_y = y - HOLD_BOX_MARGIN;
   const int x = win_x + (win_w - w) / 2;
-
-  bbep.fillRect(win_x, win_y, win_w, win_h, BBEP_WHITE);
   const int edges[] = {0, HOLD_BOX_OUTER, HOLD_BOX_OUTER + HOLD_BOX_GAP, HOLD_BOX_BORDER};
+
+  if (first) {
+    // set the second memory plane to white to create a black-only push from plane 0
+    bbep.writePlane(PLANE_0); // all white to 'new' pixels
+    bbep.fillRect(win_x, win_y, win_w, win_h, BBEP_BLACK);
+    // Write the inverted region to plane 1 to force it to be painted white/black as a starting point
+    // We need this when the old content is 2-bit grayscale because otherwise the differential (partial)
+    // Update will interpret 2-bit grayscale as black/white and it will look wrong
+    // This is an unbalanced push, but it's a minor 'infraction' of the rules
+    bbep.writePlane(PLANE_0_TO_1); // black square on 'old' pixels to force white box in middle
+    bbep.refresh(REFRESH_PARTIAL);
+  }
+  bbep.fillRect(win_x, win_y, win_w, win_h, BBEP_WHITE);
   for (int i = 0; i < 4; i++) { // each fills the inside of the last
     const int e = edges[i];
     bbep.fillRect(x + e, y + e, w - 2 * e, h - 2 * e, i % 2 ? BBEP_WHITE : BBEP_BLACK);
@@ -170,12 +160,8 @@ static void draw_hold_menu(const HoldMenuState &state) {
   }
   draw_hold_text(help, x + w / 2, baseline + HOLD_HELP_GAP - help_r.y);
 
-  bbep.writeRegion(win_x, win_y, win_w, win_h, PLANE_0);
-  // The first box covers an unknown (maybe grayscale) image, so drive every pixel
-  load_hold_waveform(first ? HOLD_DRIVE_ALL : HOLD_DRIVE_CHANGED);
-  uint8_t refresh = 0;
-  bbep.writeCmd(UC8151_DRF);
-  bbep.writeData(&refresh, 1);
+  bbep.writePlane(PLANE_0);
+  bbep.refresh(REFRESH_PARTIAL);
   Log_info("Button hold item %d, progress %d/%d", item, state.step, state.steps);
   hold_shown = state;
 }
@@ -195,10 +181,6 @@ void hold_menu_update(unsigned long held) {
 
 void hold_menu_end(void) {
   if (!hold_box_active) return;
-  bbep.wait();
-  bbep.writeCmd(UC8151_PTOU);
-  bbep.writeCmd(UC8151_POFF);
-  bbep.wait();
   bbep.freeBuffer();
   hold_box_active = false;
 }
