@@ -30,7 +30,6 @@ static unsigned long wait_for_button_release(unsigned long start_time, bool hold
 }
 
 static ButtonPressResult classify_press_duration(unsigned long duration) {
-#ifdef BOGUS
   if (duration >= BUTTON_SOFT_RESET_TIME) {
     Log_info("Button time=%lu detected extra-long press", duration);
     return SoftReset;
@@ -41,7 +40,6 @@ static ButtonPressResult classify_press_duration(unsigned long duration) {
     Log_info("Button time=%lu detected long press", duration);
     return DoubleClick;
   }
-#endif // BOGUS
   return NoAction;
 }
 
