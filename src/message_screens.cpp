@@ -11,6 +11,12 @@
 #include "wifi_connect_qr.h"
 #include "wifi_failed_qr.h"
 
+#ifdef BOARD_TRMNL_FRAME
+#define MAIN_BUTTON "main button"
+#else
+#define MAIN_BUTTON "button on the back"
+#endif
+
 // Prints text centered across the screen at row y (-1 = the current row), then moves to the next row.
 // A template so it calls the same getStringBox()/println() overload the text's type always did.
 template <typename T> static void draw_centered_line(const T &text, int y) {
@@ -96,7 +102,7 @@ static void draw_wifi_failed_message(void) {
   bbep.setCursor((bbep.width() - rect.w) / 2, bbep.height() - (rect.h * 2) - 140);
   bbep.println(string1);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Hold the button on the back to reset Wi-Fi, or scan the QR code for help.";
+  const char string2[] = "Hold the " MAIN_BUTTON " to reset Wi-Fi, or scan the QR code for help.";
 #else
   const char string2[] =
     "Tap the middle of the touch bar for Settings > Wi-Fi & Settings, or scan the QR code for help.";
@@ -161,7 +167,7 @@ static void draw_image_download_failed_message(void) {
   const char string1[] = "API responded, but the image download failed.";
   draw_centered_line(string1, 340);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Press the button on the back";
+  const char string2[] = "Press the " MAIN_BUTTON;
   const char string3[] = "to advance to the next screen.";
 #else
   const char string2[] = "Tap the middle of the touch bar";
@@ -175,7 +181,7 @@ static void draw_api_unable_to_connect_message(void) {
   const char string1[] = "Wi-Fi connected, but can't reach the API.";
   draw_centered_line(string1, 340);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Press the button on the back to retry,";
+  const char string2[] = "Press the " MAIN_BUTTON " to retry,";
 #else
   const char string2[] = "Tap the right side of the touch bar to try again,";
 #endif
@@ -196,7 +202,7 @@ static void draw_api_setup_failed_message(void) {
 #endif
   bbep.println(string1);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Press the button on the back to retry,";
+  const char string2[] = "Press the " MAIN_BUTTON " to retry,";
 #else
   const char string2[] = "Tap the right side of the touch bar to try again,";
 #endif
@@ -217,7 +223,7 @@ static void draw_api_size_error_message(void) {
 #endif
   bbep.println(string1);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Wait, or hold the button on the back to reset.";
+  const char string2[] = "Wait, or hold the " MAIN_BUTTON " to reset.";
 #else
   const char string2[] = "Wait, or tap the middle of the touch bar for Settings > Wi-Fi & Settings.";
 #endif
@@ -228,7 +234,7 @@ static void draw_api_firmware_update_error_message(void) {
   const char string1[] = "Wi-Fi connected, but the firmware update download failed.";
   draw_centered_line(string1, 400);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Wait, or hold the button on the back to reset.";
+  const char string2[] = "Wait, or hold the " MAIN_BUTTON " to reset.";
 #else
   const char string2[] = "Wait, or tap the middle of the touch bar for Settings > Wi-Fi & Settings.";
 #endif
@@ -252,7 +258,7 @@ static void draw_api_image_download_error_message(void) {
   const char string1[] = "Wi-Fi connected, but the API couldn't deliver the image.";
   draw_centered_line(string1, 400);
 #ifndef BOARD_TRMNL_X
-  const char string2[] = "Wait, or hold the button on the back to reset.";
+  const char string2[] = "Wait, or hold the " MAIN_BUTTON " to reset.";
 #else
   const char string2[] = "Wait, or tap the middle of the touch bar for Settings > Wi-Fi & Settings.";
 #endif
