@@ -55,13 +55,8 @@ enum HoldRefresh { HOLD_DRIVE_ALL, HOLD_DRIVE_CHANGED };
 static bool begin_hold_box(void) {
   if (hold_box_active) return true;
   if (pDevice->panel_set != EPD_75) return false;
-  display_init();
-  // The original panel's setup for every temperature profile: profile A's uses the panel's built-in waveform, which
-  // looks bad here. The panel stays on between steps.
-//  const int panel_type = bbep.getPanelType();
-  bbep.setPanelType(EP75_800x480);
+  display_init(); // always defaults to the 1-bit panel
   bbep.sendInit(REFRESH_PARTIAL);
-//  bbep.setPanelType(panel_type);
   display_prepare_message();
   hold_box_active = true;
   DisplayedImage::cover(); // redraw the image even if the server sends the same one
