@@ -27,7 +27,7 @@ public:
 
   size_t size();
 
-  // Number of write* calls made; lets tests assert that redundant writes are skipped.
+  // Number of write* calls and removals made; lets tests assert that redundant writes are skipped.
   uint32_t writeCount = 0;
 
 private:

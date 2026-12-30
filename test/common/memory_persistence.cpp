@@ -73,6 +73,11 @@ bool MemoryPersistence::clear() {
   return true;
 }
 
-bool MemoryPersistence::remove(const char *key) { return storage.erase(key) > 0; }
+// NVS writes an entry only when the key exists
+bool MemoryPersistence::remove(const char *key) {
+  if (storage.erase(key) == 0) return false;
+  writeCount++;
+  return true;
+}
 
 size_t MemoryPersistence::size() { return storage.size(); }
