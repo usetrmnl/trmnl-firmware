@@ -45,6 +45,7 @@ struct ApiDisplayResponse {
   bool features_present;       // false: the answer has no "features" array, and the saved feature flags stay
   uint32_t features;           // the feature flags the answer turns on, a bit per FeatureFlag
   bool keep_wifi_on; // wait for the next check-in awake with Wi-Fi connected, not in deep sleep
+  uint32_t refresh_rate_ms; // overrides refresh_rate when set, so a live session can check in under a second
 };
 
 struct ApiDisplayInputs {
