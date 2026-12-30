@@ -4,9 +4,11 @@
 #include <math.h>
 #include <power.h>
 #include <trmnl_log.h>
-
 #include "battery_hollow.h"
 #include "battery_small.h"
+#include "board_config.h"
+extern int iTempProfile;
+extern bool bCanDoPartial;
 
 int display_pill_inset(int h, int row) {
   float r = h / 2.0f;
@@ -22,6 +24,61 @@ void display_fill_pill(int x, int y, int w, int h, uint8_t color) {
     }
   }
 }
+
+//
+// Display a low battery warning as a black triangle in the lower
+// left corner of the EPD with a battery icon in the middle
+//
+void display_low_battery(void)
+{
+  // Calculate the size of the triangle (10% of display height)
+  int i, x, y, width;
+  float fScale = 1.0f; // battery drawing scale
+  int batt_width = DISPLAY_BATTERY_ICON_W;
+  int batt_height = DISPLAY_BATTERY_ICON_H;
+#ifdef __BB_EPAPER__
+    bCanDoPartial = false; // it needs a full/fast refresh after displaying the low batt indicator
+    if (bbep.capabilities() & BBEP_4GRAY) { // need to switch to the 1-bit profile
+      if (pDevice->epd_mosi_pin != 0 || pDevice->epd_sck_pin != 0) {
+        bbep.setPanelType(dpList[pDevice->panel_set][iTempProfile].OneBit); // must be set BEFORE calling initio
+        bbep.initIO(pDevice->epd_dc_pin, pDevice->epd_rst_pin, pDevice->epd_busy_pin, pDevice->epd_cs_pin,
+                pDevice->epd_mosi_pin, pDevice->epd_sck_pin, 8000000);
+      } else { // it's a pre-defined PCB+display in bb_epaper
+        bbep.begin(dpList[pDevice->panel_set][0].OneBit);
+      }
+    }
+    if (bbep.capabilities() & (BBEP_4COLOR | BBEP_7COLOR)) {
+      bbep.setMemoryMode(BBEP_MODE_1BPP);
+    }
+    if (!bbep.getBuffer()) {
+      if (bbep.allocBuffer() != BBEP_SUCCESS) return; // memory allocation failed
+    }
+    fScale = 0.25f;
+    batt_width /= 4; batt_height /= 4;
+    bbep.fillScreen(BBEP_WHITE);
+    if (!(bbep.capabilities() & (BBEP_4COLOR | BBEP_7COLOR))) {
+      bbep.writePlane(PLANE_0_TO_1, false, REFRESH_PARTIAL); // 'old' pixels = white background
+    }
+#else
+    bbep.setMode(BB_MODE_1BPP); // FastEPD already has a framebuffer
+#endif
+  x = 0; // left edge
+  width = bbep.height() / 5;
+  y = bbep.height() - width;
+  // Draw the filled black triangle in the lower left corner using individual lines
+  for (i=1; i<width; i++) {
+    bbep.drawLine(0, y+i, i, y+i, BBEP_BLACK);
+  }
+  // Draw the battery icon in the middle of the triangle
+  bbep.loadG5Image(battery_hollow, (width-batt_width)/4, bbep.height()-((width-batt_height)/2), BBEP_TRANSPARENT, BBEP_WHITE, fScale);
+  // Display the image as a "black only" push no matter what type of display
+#ifdef PARALLEL_EPD // TRMNL X
+  bbep.partialUpdate(false);
+#else
+  bbep.writePlane(PLANE_0, false, REFRESH_PARTIAL);
+  bbep.refresh(REFRESH_PARTIAL);
+#endif // !PARALLEL_EPD
+} /* display_low_battery() */
 
 void display_draw_battery_icon(int x, int y) {
 #ifdef BOARD_TRMNL_X
