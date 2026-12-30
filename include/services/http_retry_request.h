@@ -4,10 +4,17 @@
 #include <api-client/request_headers.h>
 #include <types.h>
 
+#ifdef TRMNL_LOCAL_SERVER
+#define HTTP_DEFAULT_TIMEOUT_MS  5000
+#define HTTP_MODEM_TIMEOUT_MS    8000
+#define HTTP_FAST_RETRY_ATTEMPTS 2
+#define HTTP_FAST_RETRY_DELAY_MS 250
+#else
 #define HTTP_DEFAULT_TIMEOUT_MS  15000 // Wi-Fi connect and read timeout
 #define HTTP_MODEM_TIMEOUT_MS    60000 // TRMNL X 5 GHz path (AT+HTTPCLIENT)
 #define HTTP_FAST_RETRY_ATTEMPTS 5     // whole request is retried on any error
 #define HTTP_FAST_RETRY_DELAY_MS 2000
+#endif
 
 class HTTPClient;
 

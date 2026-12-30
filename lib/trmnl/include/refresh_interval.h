@@ -23,6 +23,12 @@ public:
   uint32_t seconds();
   uint32_t seconds(uint32_t defaultValue);
 
+  // The local retry ladder leaves the stored healthy schedule intact.
+  void stageServerRate(uint64_t rate);
+  void finishLocalRequest(bool acceptRate);
+  uint32_t applyLocalRetry(uint8_t attempt);
+  uint32_t localSleepSeconds(uint64_t deviceId);
+
   // Each apply* method stores its interval and returns the seconds stored.
 
   // Server-provided rate from /api/display.
@@ -34,8 +40,8 @@ public:
   void resetFastPollStreak();
 
   // Retry ladders; attempt is 1-based.
-  uint32_t applyApiRetry(uint8_t attempt);  // 15 / 30 / 60, then SHORT_TERM_SLOW_RETRY_INTERVAL
-  uint32_t applyWifiRetry(uint8_t attempt); // 60 / 180, then 300
+  uint32_t applyApiRetry(uint8_t attempt);  // 5 minutes
+  uint32_t applyWifiRetry(uint8_t attempt); // 5 minutes, then 15 minutes from the warning onward
   uint32_t applyDefault();                  // fixed fallback, e.g. /api/setup 404
   uint32_t applyFailedUpdate();             // FAILED_UPDATE_RETRY_INTERVAL
 
@@ -44,4 +50,6 @@ private:
   bool writeIfChanged(uint32_t value);
 
   Persistence &persistence;
+  uint32_t pendingRate = 0;
+  uint32_t localRetry = 0;
 };

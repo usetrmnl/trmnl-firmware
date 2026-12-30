@@ -19,6 +19,11 @@
 #endif
 
 namespace {
+#ifdef TRMNL_LOCAL_SERVER
+  constexpr bool localServer = true;
+#else
+  constexpr bool localServer = false;
+#endif
 
   // A write-only Stream into a fixed buffer, for HTTPClient::writeToStream(). Writing past its
   // capacity fails, which writeToStream() reports as HTTPC_ERROR_STREAM_WRITE.
@@ -53,8 +58,9 @@ namespace {
 } // namespace
 
 HttpRetryRequest::HttpRetryRequest(const HttpRetryRequestConfig &config) : _config(config) {
-  _readTimeoutMs =
-    _config.readTimeoutSeconds > 0 ? _config.readTimeoutSeconds * MS_TO_S_FACTOR : HTTP_DEFAULT_TIMEOUT_MS;
+  const uint32_t seconds = _config.readTimeoutSeconds;
+  _readTimeoutMs = seconds > 0 ? seconds * MS_TO_S_FACTOR : HTTP_DEFAULT_TIMEOUT_MS;
+  if (localServer && seconds > HTTP_DEFAULT_TIMEOUT_MS / MS_TO_S_FACTOR) _readTimeoutMs = HTTP_DEFAULT_TIMEOUT_MS;
 }
 
 HttpRetryRequest::~HttpRetryRequest() { releaseBody(); }
@@ -70,7 +76,7 @@ https_request_err_e HttpRetryRequest::execute() {
       return err; // success!
     }
 
-    if (!shouldFastRetry(_httpCode, err)) {
+    if ((localServer && err == HTTPS_CONNECTION_FAILED) || !shouldFastRetry(_httpCode, err)) {
       // Deterministic failure (e.g. 404): another identical request will not help.
       Log_error("HTTP GET failed (code %d, not retried): %s - %s, RSSI %" PRId32, _httpCode, https_request_err_str(err),
                 _errorDetail.c_str(), signalRssi());
@@ -182,7 +188,11 @@ void HttpRetryRequest::applyRequestSettings(HTTPClient &https, const String &hop
 }
 
 https_request_err_e HttpRetryRequest::attemptWiFi() {
-  ensureWifiConnected(); // a long panel refresh in light sleep can drop the connection
+  // One reconnect sequence is enough. The Wi-Fi layer already tries the saved networks.
+  if (!ensureWifiConnected() && localServer) {
+    _errorDetail = "Wi-Fi reconnect failed";
+    return HTTPS_CONNECTION_FAILED;
+  }
   return withHttp(
     _config.url,
     [this](HTTPClient *https, HttpError error) -> https_request_err_e {
@@ -252,7 +262,8 @@ https_request_err_e HttpRetryRequest::readWiFiBody(HTTPClient &https, int conten
   uint32_t received = 0;
   bool closedEarly = false;
   unsigned long lastActivity = millis();
-  while (received < expected && millis() < lastActivity + IMAGE_STREAM_INACTIVITY_TIMEOUT_MS) {
+  const uint32_t idleMs = localServer ? _readTimeoutMs : IMAGE_STREAM_INACTIVITY_TIMEOUT_MS;
+  while (received < expected && millis() - lastActivity < idleMs && (!localServer || millis() - start < 15000UL)) {
     int available = stream->available();
     if (available > 0) {
       size_t want = expected - received;
