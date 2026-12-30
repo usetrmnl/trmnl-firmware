@@ -14,6 +14,14 @@
 #include "esp_wpa2.h"
 #include "wifi-helpers.h"
 
+#ifdef TRMNL_WIFI_REJOIN
+#include <wifi_rejoin.h>
+
+#include "esp_attr.h"
+
+static RTC_DATA_ATTR WifiRejoinHint lastAp = {};
+#endif
+
 /**
  * @brief Configure static IP with smart defaults
  *
@@ -137,8 +145,8 @@ void captureEventData(WiFiEvent_t event, WiFiEventInfo_t info, WifiEventData *ev
              info.wifi_sta_connected.channel, info.wifi_sta_connected.authmode);
     break;
   case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-    eventData->disconnected = true;
     eventData->disconnectReason = (wifi_err_reason_t)info.wifi_sta_disconnected.reason;
+    eventData->disconnected = true;
     Log_info("Wifi: Event STA_DISCONNECTED, reason: %s",
              WiFi.disconnectReasonName((wifi_err_reason_t)info.wifi_sta_disconnected.reason));
     break;
@@ -148,7 +156,7 @@ void captureEventData(WiFiEvent_t event, WiFiEventInfo_t info, WifiEventData *ev
   }
 }
 
-WifiConnectionResult initiateConnectionAndWaitForOutcome(const WifiCredentials credentials) {
+WifiConnectionResult initiateConnectionAndWaitForOutcome(const WifiCredentials credentials, bool saved) {
   WifiEventData eventData;
 
   // To clear any prior event state before WiFi.begin(), so that the connection attempt starts with a clean slate
@@ -283,12 +291,62 @@ WifiConnectionResult initiateConnectionAndWaitForOutcome(const WifiCredentials c
 
     Log_info("WiFi: hostname set to %s", hostname.c_str());
 
-    resetEventData();
-    beginResult = WiFi.begin(credentials.ssid.c_str(), credentials.pswd.c_str());
+#ifdef TRMNL_WIFI_REJOIN
+    if (saved && !credentials.is5GHz) {
+      // WiFi.begin() returns the previous asynchronous status even when the driver
+      // accepted the request. Use its two underlying calls to detect startup failure.
+      auto startJoin = [&](int channel, const uint8_t *bssid) {
+        resetEventData();
+        return WiFi.STA.begin() && WiFi.STA.connect(credentials.ssid.c_str(), credentials.pswd.c_str(), channel, bssid);
+      };
+      if (lastAp.matches(credentials.ssid.c_str()) && esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK) {
+        WiFi.setScanMethod(WIFI_FAST_SCAN);
+        const bool started = startJoin(lastAp.channel, lastAp.bssid);
+        const bool connected = started && waitForConnectResult(3500, eventData, true) == WL_CONNECTED;
+        WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+        wifi_ap_record_t ap = {};
+        if (connected && WiFi.status() == WL_CONNECTED && esp_wifi_sta_get_ap_info(&ap) == ESP_OK &&
+            lastAp.confirm(ap.bssid, ap.primary, ap.rssi)) {
+          removeEventHandlers();
+          return {WL_CONNECTED, eventData};
+        }
+
+        // The Arduino core retries its first involuntary disconnect even with auto-reconnect
+        // disabled. Cancel that retry and wait for a NEW event before dropping the pin.
+        lastAp.channel = 0;
+        resetEventData();
+        if (WiFi.disconnect()) {
+          const unsigned long cancelStart = millis();
+          while (!eventData.disconnected && millis() - cancelStart < 200)
+            delay(10);
+        }
+      }
+      if (!startJoin(0, nullptr)) {
+        removeEventHandlers();
+        return {WL_CONNECT_FAILED, eventData};
+      }
+      beginResult = WiFi.status();
+    } else
+#endif
+    {
+      resetEventData();
+      beginResult = WiFi.begin(credentials.ssid.c_str(), credentials.pswd.c_str());
+    }
     Log_info("WiFi: begin (WPA2-Personal), starting from status %s", wifiStatusStr(beginResult));
   }
 
+#ifdef TRMNL_WIFI_REJOIN
+  const bool nativeSaved = saved && !credentials.isEnterprise && !credentials.is5GHz;
+  auto result = waitForConnectResult(CONNECTION_TIMEOUT, eventData, nativeSaved);
+  if (nativeSaved && result == WL_CONNECTED && WiFi.status() == WL_CONNECTED) {
+    wifi_ap_record_t ap = {};
+    lastAp.channel = 0;
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
+      lastAp.remember(credentials.ssid.c_str(), ap.bssid, ap.primary, ap.rssi);
+  }
+#else
   auto result = waitForConnectResult(CONNECTION_TIMEOUT, eventData);
+#endif
 
     // if connection failed and we were using enterprise, clean up
   if (result != WL_CONNECTED && credentials.isEnterprise) {
@@ -304,14 +362,15 @@ WifiConnectionResult initiateConnectionAndWaitForOutcome(const WifiCredentials c
 
 // Continually poll eventData, which is updated asynchronously by WiFi event handlers. Normalize
 // the result to Arduino type wl_status_t to mirror WiFi.status()
-wl_status_t waitForConnectResult(uint32_t timeout, const WifiEventData &eventData) {
+wl_status_t waitForConnectResult(uint32_t timeout, const WifiEventData &eventData, bool ignoreLocalLeave) {
   unsigned long timeoutmillis = millis() + timeout;
 
   while (millis() < timeoutmillis) {
     if (eventData.gotIp) {
       return WL_CONNECTED;
     }
-    if (eventData.disconnected) {
+    // A late event from cancelling a pinned join must not abort its unpinned replacement.
+    if (eventData.disconnected && !(ignoreLocalLeave && eventData.disconnectReason == WIFI_REASON_ASSOC_LEAVE)) {
       Log_info("WiFi: connect attempt failed, reason: %s", WiFi.disconnectReasonName(eventData.disconnectReason));
       return WL_CONNECT_FAILED;
     }

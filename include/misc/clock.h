@@ -26,7 +26,7 @@ public:
 
 protected:
   /// @brief Perform the synchronization and save `last_sync` on success.
-  virtual bool sync(Preferences &prefs, const String &ntpServer);
+  virtual bool sync(Preferences &prefs, const String &ntpServer, bool localHttp);
 };
 
 #ifdef INCLUDE_CLOCK_X
@@ -34,7 +34,7 @@ protected:
 ///        network; falls back to regular NTP otherwise.
 class ClockX : public Clock {
 protected:
-  bool sync(Preferences &prefs, const String &ntpServer) override;
+  bool sync(Preferences &prefs, const String &ntpServer, bool localHttp) override;
 };
 #endif // INCLUDE_CLOCK_X
 

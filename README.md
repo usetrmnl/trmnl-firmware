@@ -100,6 +100,17 @@ Lithium batteries deliver between 3.7 and 4.2 volts depending on their charge st
 
 There are two main types of power regulators - [buck](https://en.wikipedia.org/wiki/Buck_converter) converters, and [linear](https://en.wikipedia.org/wiki/Linear_regulator) regulators. Many ESP32 products use linear regulators since they are less expensive. This savings comes at a cost - they throw away up to 20% of the battery's energy as waste heat. Your TRMNL was designed with a buck converter to safely and efficiently power the ESP32. This ensures the best use of the battery's energy. At TRMNL we are always looking for additional software optimizations that improve battery life.
 
+### Rejoining saved Wi-Fi networks
+
+On Arduino-ESP32 3.x, a locally managed device remembers the last access point
+and channel for a saved 2.4 GHz personal network in RTC memory.
+On the next wake it tries that access point first for up to 3.5 seconds. If the attempt fails, the signal is weaker than −75 dBm
+or the saved hint is unusable, it scans all channels for the strongest match.
+A successful rejoin learns the actual channel. After 24 successful fast joins
+the device scans again. A cold boot needs to learn the access point anew. The hint
+contains no password. Setup, enterprise authentication and the 5 GHz modem
+use their ordinary connection paths.
+
 ## **Low Battery Level**
 
 Lithium ion batteries are ubiquitous in our lives; they're in nearly everyone's pocket/purse and many other devices you use daily. They bring a host of benefits, some risks and require care to keep them working at their best. Your TRMNL protects the battery against overcharging, but your help is needed to prevent problems when the battery is low. There are two main problems that arise with dead Li-Ion batteries:
