@@ -11,6 +11,7 @@
 #include <display_widgets.h>
 #include <epd_panel_rev.h>
 #include <jpeg_render.h>
+#include <panel_power_check.h>
 #include <png_render.h>
 #include <power.h>
 #include <preferences_persistence.h>
@@ -596,6 +597,9 @@ static void refresh_fastepd(bool bSkipClear) {
     if (rc != BBEP_SUCCESS || power_on_ms > SLOW_POWER_ON_MS) {
       Log_error("einkPower rc %d in %" PRIu32 " ms", rc, power_on_ms); // error level, so it is uploaded
     }
+#ifdef BOARD_TRMNL_X
+    if (rc != BBEP_SUCCESS) logPanelPowerFaults();
+#endif
     if (rc == BBEP_SUCCESS) rc = bbep.fullUpdate(iClearMode, false);
     if (rc != BBEP_SUCCESS) {
       DisplayedImage::fail(); // redraw on the next wake
