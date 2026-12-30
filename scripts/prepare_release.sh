@@ -22,6 +22,8 @@ BYOD_ENVS=(
     seeed_reTerminal_E1004
     TRMNL_X_PAPERS3
     TRMNL_X_LILYGO_T5PRO
+    zectrix_note4
+    zectrix_note4c
 )
 
 CONFIG="include/config.h"
