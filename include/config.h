@@ -197,6 +197,7 @@ enum {
   EPD_42_4CLR,
   EPD_397C,
   EPD_315_6CLR,
+  EPD_75_GEN2,
 };
 
 /**
