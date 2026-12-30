@@ -20,7 +20,7 @@ static String valueOf(const HttpHeaderList &headers, const char *name) {
 }
 
 static ApiDisplayInputs makeDisplayInputs() {
-  ApiDisplayInputs inputs;
+  ApiDisplayInputs inputs{};
   inputs.baseUrl = "https://example.com";
   inputs.apiKey = "test-token";
   inputs.friendlyId = "ABC123";
@@ -36,6 +36,7 @@ static ApiDisplayInputs makeDisplayInputs() {
   inputs.specialFunction = SF_NONE;
   inputs.specialFunctionChosen = false;
   inputs.usbStatus = UsbStatus::UNKNOWN;
+  inputs.chargingStatus = ChargingStatus::UNKNOWN;
   inputs.imageCached = false;
   inputs.prevWakeTime = 42;
   inputs.resetReason = "ESP_RST_PANIC";
@@ -130,6 +131,40 @@ void test_display_headers_core_values(void) {
   TEST_ASSERT_EQUAL_STRING("true", valueOf(headers, "Temperature-Profile").c_str());
   TEST_ASSERT_EQUAL_STRING("800", valueOf(headers, "Width").c_str());
   TEST_ASSERT_EQUAL_STRING("480", valueOf(headers, "Height").c_str());
+}
+
+void test_og_supply_estimate(void) {
+  auto inputs = makeDisplayInputs();
+  for (float volts : {3.00f, 4.16f, 4.25f, 4.50f, 4.70f, 4.71f, 5.25f}) {
+    inputs.batteryVoltage = volts;
+    auto headers = buildDisplayHeaders(inputs);
+    TEST_ASSERT_EQUAL_STRING(volts >= 4.50f ? "true" : "false", valueOf(headers, "USB-Connected-Estimate").c_str());
+    TEST_ASSERT_FALSE(has(headers, "USB-Connected"));
+    TEST_ASSERT_FALSE(has(headers, "Battery-Charging"));
+    TEST_ASSERT_TRUE(has(headers, "Battery-Voltage"));
+  }
+  for (float volts : {-1.0f, 0.0f, 2.99f, 4.26f, 4.49f, 5.26f}) {
+    inputs.batteryVoltage = volts;
+    TEST_ASSERT_FALSE(has(buildDisplayHeaders(inputs), "USB-Connected-Estimate"));
+  }
+}
+
+void test_og_estimate_never_overrides_hardware_or_applies_to_other_models(void) {
+  auto inputs = makeDisplayInputs();
+  inputs.usbStatus = UsbStatus::CONNECTED;
+  auto headers = buildDisplayHeaders(inputs);
+  TEST_ASSERT_EQUAL_STRING("true", valueOf(headers, "USB-Connected").c_str());
+  TEST_ASSERT_FALSE(has(headers, "USB-Connected-Estimate"));
+  inputs.usbStatus = UsbStatus::DISCONNECTED;
+  inputs.batteryVoltage = 4.70f;
+  headers = buildDisplayHeaders(inputs);
+  TEST_ASSERT_EQUAL_STRING("false", valueOf(headers, "USB-Connected").c_str());
+  TEST_ASSERT_FALSE(has(headers, "USB-Connected-Estimate"));
+  inputs.usbStatus = UsbStatus::UNKNOWN;
+  for (const char *model : {"og_gen2", "og_4clr", "x", "seeed_esp32c3"}) {
+    inputs.model = model;
+    TEST_ASSERT_FALSE(has(buildDisplayHeaders(inputs), "USB-Connected-Estimate"));
+  }
 }
 
 // Update-Source and Temperature-Profile must always be present — these were the
@@ -280,6 +315,8 @@ void process() {
   RUN_TEST(test_setup_headers_include_panel_id_when_set);
   RUN_TEST(test_log_headers_names_and_values);
   RUN_TEST(test_display_headers_core_values);
+  RUN_TEST(test_og_supply_estimate);
+  RUN_TEST(test_og_estimate_never_overrides_hardware_or_applies_to_other_models);
   RUN_TEST(test_display_headers_include_update_source_and_temperature_profile);
   RUN_TEST(test_display_headers_image_cached_reflects_input);
   RUN_TEST(test_display_headers_special_function_omitted_when_none);
