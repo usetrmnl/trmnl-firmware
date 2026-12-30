@@ -183,9 +183,16 @@ void HttpRetryRequest::applyRequestSettings(HTTPClient &https, const String &hop
 
 https_request_err_e HttpRetryRequest::attemptWiFi() {
   ensureWifiConnected(); // a long panel refresh in light sleep can drop the connection
+  String redirectUrl;
+  https_request_err_e err = requestOverWiFi(_config.url, &redirectUrl);
+  return redirectUrl.isEmpty() ? err : requestOverWiFi(redirectUrl, nullptr); // follow one redirect
+}
+
+// On a redirect, sets `redirectUrl` and reads no body. Pass nullptr to treat a redirect as an error.
+https_request_err_e HttpRetryRequest::requestOverWiFi(const String &url, String *redirectUrl) {
   return withHttp(
-    _config.url,
-    [this](HTTPClient *https, HttpError error) -> https_request_err_e {
+    url,
+    [&](HTTPClient *https, HttpError error) -> https_request_err_e {
       if (error == HttpError::HTTPCLIENT_WIFICLIENT_ERROR || !https) {
         _errorDetail = "Unable to create WiFiClient";
         Log_error_serial("%s", _errorDetail.c_str());
@@ -197,20 +204,14 @@ https_request_err_e HttpRetryRequest::attemptWiFi() {
         return HTTPS_UNABLE_TO_CONNECT;
       }
 
-      applyRequestSettings(*https, _config.url);
-      Log_info("GET %s", _config.url.c_str());
+      applyRequestSettings(*https, url);
+      Log_info("GET %s", url.c_str());
       int code = https->GET();
 
-      // follow one redirect
-      if (code == HTTP_CODE_PERMANENT_REDIRECT || code == HTTP_CODE_TEMPORARY_REDIRECT) {
-        String location = https->getLocation();
-        https->end();
-        String redirectUrl = resolveRedirectLocation(location, httpOriginOf(_config.url));
-        Log_info("Redirected to: %s", redirectUrl.c_str());
-        https->begin(redirectUrl);
-        https->setReuse(false);
-        applyRequestSettings(*https, redirectUrl);
-        code = https->GET();
+      if (redirectUrl && (code == HTTP_CODE_PERMANENT_REDIRECT || code == HTTP_CODE_TEMPORARY_REDIRECT)) {
+        *redirectUrl = resolveRedirectLocation(https->getLocation(), httpOriginOf(url));
+        Log_info("Redirected to: %s", redirectUrl->c_str());
+        return HTTPS_RESPONSE_CODE_INVALID;
       }
 
       _httpCode = code;
@@ -252,7 +253,7 @@ https_request_err_e HttpRetryRequest::readWiFiBody(HTTPClient &https, int conten
   uint32_t received = 0;
   bool closedEarly = false;
   unsigned long lastActivity = millis();
-  while (received < expected && millis() < lastActivity + IMAGE_STREAM_INACTIVITY_TIMEOUT_MS) {
+  while (received < expected && millis() < lastActivity + HTTP_IDLE_TIMEOUT_MS) {
     int available = stream->available();
     if (available > 0) {
       size_t want = expected - received;

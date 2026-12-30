@@ -46,6 +46,7 @@ private:
   bool useModem() const;
   https_request_err_e attemptOnce();
   https_request_err_e attemptWiFi();
+  https_request_err_e requestOverWiFi(const String &url, String *redirectUrl);
   https_request_err_e readWiFiBody(HTTPClient &https, int contentLength);
   https_request_err_e readBodyMissingContentLength(HTTPClient &https, unsigned long start);
   https_request_err_e readBodyIntoBuffer(HTTPClient &https, unsigned long start);

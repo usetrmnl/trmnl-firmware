@@ -80,6 +80,40 @@ General.describe "HTTP" do
       dev.mock.set_fault("/api/display", chunked: true)
       asleep { |s| expect(refresh(s)).to include(dev.mock.image_path("default")) }
     end
+
+    # HTTPClient reads such a body until the connection closes, so IdleLimitedClient (http_client.h)
+    # ends one that goes silent after 30 s, on each of the 5 attempts. Returns how long that wake
+    # took, as the device reports it at its next check-in.
+    def stalled_wake_ms(s, after_bytes:)
+      s.set_net_faults(tcp_cut: { after_bytes:, stall: true })
+      s.wake
+      s.wait(state: "running", timeout: 10)
+      s.wait(state: "deep_sleep", timeout: 60)
+      s.clear_faults
+      dev.mock.clear_faults
+      dev.mock.next_request("/api/display", timeout: 30) { s.wake }.headers["Wake-Time"].to_i
+    end
+
+    it "chunked api display answer that stalls" do
+      asleep do |s|
+        dev.mock.set_fault("/api/display", chunked: true)
+        expect(stalled_wake_ms(s, after_bytes: 150)).to be_between(30_000, 200_000)
+      end
+    end
+
+    it "chunked image that stalls after a redirect" do
+      m = dev.mock
+      path, = device_image(m, "six", panel_number("6"))
+      moved = path.gsub("six", "moved")
+      m.images[m.image_key(moved)] = m.images[m.image_key(path)]
+      asleep do |s|
+        m.display = { image: "six", refresh_rate: 300 }
+        m.set_fault(path, redirect: moved)
+        m.set_fault(moved, chunked: true)
+        expect(stalled_wake_ms(s, after_bytes: 1500)).to be_between(30_000, 200_000)
+        expect(m.paths).to include(moved)
+      end
+    end
   end
 
   describe "ErrorLog" do
