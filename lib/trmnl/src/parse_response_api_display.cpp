@@ -28,7 +28,8 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
         .reset_firmware = false,
         .special_function = SF_NONE,
         .action = "",
-        .verbose_logging = ""};
+        .verbose_logging = "",
+        .full_refresh_every = DEFAULT_FULL_REFRESH_EVERY};
   }
   String special_function_str = doc["special_function"];
   // Convert the temperature profile ("default", "a", "b", "c")
@@ -41,6 +42,8 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
     u32TP = 2;
 //     else if (tp == "c") u32TP = 3;
   JsonArrayConst features = doc["features"].as<JsonArrayConst>();
+
+  int full_refresh_every = doc["full_refresh_every"] | DEFAULT_FULL_REFRESH_EVERY;
 
   return ApiDisplayResponse{
       .outcome = ApiDisplayOutcome::Ok,
@@ -62,5 +65,6 @@ ApiDisplayResponse parseResponse_apiDisplay(String &payload) {
       .verbose_logging = doc["verbose_logging"] | "",
       .power_good_timeout = doc["power_good_timeout"] | 0u,
       .features_present = !features.isNull(),
-      .features = parseFeatureFlags(features)};
+      .features = parseFeatureFlags(features),
+      .full_refresh_every = full_refresh_every >= 1 ? full_refresh_every : DEFAULT_FULL_REFRESH_EVERY};
 }
