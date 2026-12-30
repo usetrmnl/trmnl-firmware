@@ -53,6 +53,11 @@ jobs:
 
       - name: test
         run: pio test -e native -v
+        env:
+          # Fails a test on any out-of-bounds access, use-after-free or undefined behavior
+          PLATFORMIO_BUILD_FLAGS: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+          # ArduinoFake allocates its context once and never frees it
+          ASAN_OPTIONS: detect_leaks=0
 
       # Saved on main only, as in integration.yml.
       - uses: actions/cache/save@v6

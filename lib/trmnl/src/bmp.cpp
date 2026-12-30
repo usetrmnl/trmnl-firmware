@@ -1,6 +1,14 @@
 #include <bmp.h>
 #include <inttypes.h>
+#include <string.h>
 #include <trmnl_log.h>
+
+// BMP header fields are not aligned; a cast-and-dereference load there is undefined behavior
+template <typename T> static T readUnaligned(const uint8_t *source) {
+  T value;
+  memcpy(&value, source, sizeof(T));
+  return value;
+}
 
 /**
  * @brief Function to parse .bmp file header
@@ -16,19 +24,19 @@ bmp_err_e parseBMPHeader(uint8_t *data, bool &reversed) {
     return BMP_NOT_BMP;
   }
   // Get width and height from the header
-  uint32_t width = *(uint32_t *)&data[18];
-  uint32_t height = *(uint32_t *)&data[22];
-  uint16_t bitsPerPixel = *(uint16_t *)&data[28];
-  uint32_t compressionMethod = *(uint32_t *)&data[30];
-  uint32_t imageDataSize = *(uint32_t *)&data[34];
-  uint32_t colorTableEntries = *(uint32_t *)&data[46];
+  uint32_t width = readUnaligned<uint32_t>(data + 18);
+  uint32_t height = readUnaligned<uint32_t>(data + 22);
+  uint16_t bitsPerPixel = readUnaligned<uint16_t>(data + 28);
+  uint32_t compressionMethod = readUnaligned<uint32_t>(data + 30);
+  uint32_t imageDataSize = readUnaligned<uint32_t>(data + 34);
+  uint32_t colorTableEntries = readUnaligned<uint32_t>(data + 46);
 
   if (colorTableEntries == 0) colorTableEntries = (1 << bitsPerPixel);
 
   if (width != 800 || height != 480 || bitsPerPixel != 1 || imageDataSize != 48000 || colorTableEntries != 2)
     return BMP_BAD_SIZE;
   // Get the offset of the pixel data
-  uint32_t dataOffset = *(uint32_t *)&data[10];
+  uint32_t dataOffset = readUnaligned<uint32_t>(data + 10);
 
   // Display BMP information
   Log_info("BMP Header Information:\r\nWidth: %" PRIu32 "\r\nHeight: %" PRIu32
