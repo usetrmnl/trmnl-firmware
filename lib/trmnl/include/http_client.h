@@ -16,6 +16,34 @@ enum HttpError {
   HTTPCLIENT_HTTPCLIENT_ERROR = 102  // Failed to connect
 };
 
+#define HTTP_IDLE_TIMEOUT_MS 30000 // longest pause inside a response
+
+// Counts a connection as closed when its response pauses for too long. HTTPClient reads a body without a
+// Content-Length until the connection closes, with no time limit of its own.
+template <typename Client> class IdleLimitedClient : public Client {
+public:
+  int available() override {
+    int available = Client::available();
+    if (available > 0) {
+      _responseStarted = true;
+      _lastDataMs = millis();
+    }
+    return available;
+  }
+
+  uint8_t connected() override {
+    if (!Client::connected()) {
+      _responseStarted = false; // the next connection starts over
+      return false;
+    }
+    return !_responseStarted || millis() - _lastDataMs <= HTTP_IDLE_TIMEOUT_MS;
+  }
+
+private:
+  bool _responseStarted = false; // HTTPClient limits the wait for the response itself
+  unsigned long _lastDataMs = 0;
+};
+
 uint32_t downloadStream(WiFiClient *stream, int content_size, uint8_t *buffer);
 
 /**
@@ -37,14 +65,15 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
   if (isHttps) {
     WiFiClientSecure *secureClient;
     if (resumable && isTrmnlApi) {
-      secureClient = new ResumableWiFiClientSecure(); // trmnl.app only: resume the TLS session across deep sleep
+      // trmnl.app only: resume the TLS session across deep sleep
+      secureClient = new IdleLimitedClient<ResumableWiFiClientSecure>();
     } else {
-      secureClient = new WiFiClientSecure();
+      secureClient = new IdleLimitedClient<WiFiClientSecure>();
     }
     secureClient->setInsecure();
     client = secureClient;
   } else {
-    client = new WiFiClient();
+    client = new IdleLimitedClient<WiFiClient>();
   }
 
   // Check if client creation succeeded
@@ -57,14 +86,14 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
 
     HTTPClient https;
     if (https.begin(*client, url)) {
-      https.setReuse(false);  // Disable keep-alive to ensure connection closes properly
+      https.setReuse(false); // Disable keep-alive to ensure connection closes properly
       result = callback(&https, HTTPCLIENT_SUCCESS);
       https.end();
     } else {
       result = callback(nullptr, HTTPCLIENT_HTTPCLIENT_ERROR);
     }
   }
-  client->stop();  // Explicitly close TCP socket before deleting
+  client->stop(); // Explicitly close TCP socket before deleting
   delete client;
 
   return result;
