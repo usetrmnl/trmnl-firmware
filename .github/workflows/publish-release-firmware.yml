@@ -87,6 +87,14 @@ on:
         description: "Build TRMNL_X_LILYGO_T5PRO (BYOD)"
         type: boolean
         default: true
+      build_zectrix_note4:
+        description: "Build zectrix_note4 (BYOD)"
+        type: boolean
+        default: true
+      build_zectrix_note4c:
+        description: "Build zectrix_note4c (BYOD)"
+        type: boolean
+        default: true
 
 concurrency:
   group: publish-release-firmware
@@ -205,6 +213,8 @@ jobs:
             [seeed_reTerminal_E1004]=byod/seeed_E1004
             [TRMNL_X_PAPERS3]=byod/m5_paper_s3
             [TRMNL_X_LILYGO_T5PRO]=byod/lilygo_t5pro
+            [zectrix_note4]=byod/zectrix_note4
+            [zectrix_note4c]=byod/zectrix_note4c
           )
           # S3 prefixes that get OTA updates; all others (BYOD) are flash-only
           OTA_SLUGS=" trmnl_og trmnl_x trmnl_bwry trmnl_frame "
