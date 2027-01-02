@@ -462,8 +462,8 @@ module TrmnlSim
     end
 
     # Submit WiFi credentials through the setup page, like a phone would.
-    def portal_connect(ssid, password = "", server: "https://trmnl.app")
-      code, data = portal_request("/connect", { ssid:, pswd: password, server: })
+    def portal_connect(ssid, password = "", server: "https://trmnl.app", **fields)
+      code, data = portal_request("/connect", { ssid:, pswd: password, server:, **fields })
       raise Error, "/connect -> #{code}: #{data[0, 200].inspect}" unless code == 200
 
       JSON.parse(data)

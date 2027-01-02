@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <esp32-hal-log.h>
 #include <esp_arduino_version.h>
+#include <http_utils.h>
 #include <lwip/sockets.h>
 #include <mbedtls/error.h>
 #include <mbedtls/ssl.h>
@@ -150,7 +151,13 @@ int ResumableWiFiClientSecure::connect(IPAddress ip, uint16_t port) { return con
 
 int ResumableWiFiClientSecure::connect(const char *host, uint16_t port) {
   IPAddress address;
-  if (!WiFi.hostByName(host, address)) return 0;
+  bool found = WiFi.hostByName(host, address) == 1; // a failed lookup returns an error code on core 3.x, not 0
+  String dnsError = dnsFailureReason(host, found, address.toString());
+  if (dnsError.length() > 0) {
+    log_e("%s", dnsError.c_str());
+    if (_dnsError) *_dnsError = dnsError;
+    return 0;
+  }
   return connectResumable(address, port, host);
 }
 

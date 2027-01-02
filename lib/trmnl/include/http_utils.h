@@ -21,6 +21,10 @@ String resolveRedirectLocation(const String &location, const String &origin);
 // be sent to a given hop. An empty base never matches.
 bool isSameOrigin(const String &url, const String &base);
 
+// Why a DNS lookup of `host` gave no address to connect to, or empty when `address` (as text)
+// is a usable IPv4 address. DNS filters answer 0.0.0.0 to block a name.
+String dnsFailureReason(const String &host, bool found, const String &address);
+
 // Content type from the first bytes of a body: "image/bmp", "image/png",
 // "image/jpeg", or nullptr when unrecognised.
 const char *sniffImageContentType(const uint8_t *data, size_t len);

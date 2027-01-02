@@ -22,10 +22,11 @@ uint32_t downloadStream(WiFiClient *stream, int content_size, uint8_t *buffer);
  * @brief Higher-order function that sets up WiFiClient and HTTPClient, then runs a callback
  * @param url The initial URL to connect to
  * @param callback Function to call with the HTTPClient pointer and error code
+ * @param dnsError Receives the reason when the resumable client fails on the DNS lookup
  * @return The value returned by the callback
  */
 template <typename Callback, typename ReturnType = decltype(std::declval<Callback>()(nullptr, (HttpError)0))>
-ReturnType withHttp(const String &url, Callback callback, bool resumable = false) {
+ReturnType withHttp(const String &url, Callback callback, bool resumable = false, String *dnsError = nullptr) {
   Log_info("==== withHttp() %s", url.c_str());
 
   bool isHttps = (url.indexOf("https://") != -1);
@@ -37,7 +38,8 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
   if (isHttps) {
     WiFiClientSecure *secureClient;
     if (resumable && isTrmnlApi) {
-      secureClient = new ResumableWiFiClientSecure(); // trmnl.app only: resume the TLS session across deep sleep
+      // trmnl.app only: resume the TLS session across deep sleep
+      secureClient = new ResumableWiFiClientSecure(dnsError);
     } else {
       secureClient = new WiFiClientSecure();
     }
