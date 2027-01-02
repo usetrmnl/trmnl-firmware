@@ -42,6 +42,7 @@ ReturnType withHttp(const String &url, Callback callback, bool resumable = false
       secureClient = new WiFiClientSecure();
     }
     secureClient->setInsecure();
+    secureClient->setHandshakeTimeout(30); // seconds; the default is 120
     client = secureClient;
   } else {
     client = new WiFiClient();
