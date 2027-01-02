@@ -61,7 +61,7 @@ bool submitLogToApi(LogApiInput &input, const char *api_url) {
         https.end();
         String redirectUrl =
           (location.startsWith("http://") || location.startsWith("https://")) ? location : (String(api_url) + location);
-        https.begin(redirectUrl);
+        httpBeginUrl(https, redirectUrl);
         https.setReuse(false);
         applyHeaders(https, buildLogHeaders({device_mac_address(), input.api_key}));
 

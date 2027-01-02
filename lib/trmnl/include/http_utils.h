@@ -13,6 +13,13 @@
 // or no path after the host.
 String httpOriginOf(const String &url);
 
+// Hostname of an http(s) URL, without scheme, userinfo, port, or path. Empty
+// when the URL has no host.
+String httpHostOf(const String &url);
+
+// True when the four IPv4 octets are 0.0.0.0, the sinkhole answer DNS filters use.
+bool dnsIpv4IsZeroAddress(uint8_t a, uint8_t b, uint8_t c, uint8_t d);
+
 // Absolute Location values are returned as-is; relative ones are appended to
 // `origin`.
 String resolveRedirectLocation(const String &location, const String &origin);

@@ -20,6 +20,33 @@ void test_origin_without_scheme_is_unchanged(void) {
   TEST_ASSERT_EQUAL_STRING("trmnl.app/api", httpOriginOf("trmnl.app/api").c_str());
 }
 
+// --- httpHostOf ------------------------------------------------------------
+
+void test_host_strips_https_path(void) {
+  TEST_ASSERT_EQUAL_STRING("trmnl.app", httpHostOf("https://trmnl.app/api/setup").c_str());
+}
+
+void test_host_strips_http_port_and_path(void) {
+  TEST_ASSERT_EQUAL_STRING("cdn.example", httpHostOf("http://cdn.example:8080/img/a.bmp").c_str());
+}
+
+void test_host_without_path(void) { TEST_ASSERT_EQUAL_STRING("byos.local", httpHostOf("https://byos.local").c_str()); }
+
+void test_host_strips_userinfo(void) {
+  TEST_ASSERT_EQUAL_STRING("images.example", httpHostOf("https://user:pass@images.example/logo.bmp").c_str());
+}
+
+void test_host_empty_when_url_has_no_host(void) { TEST_ASSERT_EQUAL_STRING("", httpHostOf("https://").c_str()); }
+
+// --- dnsIpv4IsZeroAddress --------------------------------------------------
+
+void test_dns_zero_address_is_the_sinkhole(void) { TEST_ASSERT_TRUE(dnsIpv4IsZeroAddress(0, 0, 0, 0)); }
+
+void test_dns_nonzero_address_is_not_the_sinkhole(void) {
+  TEST_ASSERT_FALSE(dnsIpv4IsZeroAddress(10, 0, 2, 2));
+  TEST_ASSERT_FALSE(dnsIpv4IsZeroAddress(0, 0, 0, 1));
+}
+
 // --- resolveRedirectLocation -----------------------------------------------
 
 void test_redirect_absolute_http_location_wins(void) {
@@ -125,6 +152,13 @@ void process() {
   RUN_TEST(test_origin_keeps_port);
   RUN_TEST(test_origin_without_path_is_unchanged);
   RUN_TEST(test_origin_without_scheme_is_unchanged);
+  RUN_TEST(test_host_strips_https_path);
+  RUN_TEST(test_host_strips_http_port_and_path);
+  RUN_TEST(test_host_without_path);
+  RUN_TEST(test_host_strips_userinfo);
+  RUN_TEST(test_host_empty_when_url_has_no_host);
+  RUN_TEST(test_dns_zero_address_is_the_sinkhole);
+  RUN_TEST(test_dns_nonzero_address_is_not_the_sinkhole);
   RUN_TEST(test_redirect_absolute_http_location_wins);
   RUN_TEST(test_redirect_absolute_https_location_wins);
   RUN_TEST(test_redirect_relative_location_is_appended_to_origin);

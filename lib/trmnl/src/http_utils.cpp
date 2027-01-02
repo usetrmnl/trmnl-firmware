@@ -8,6 +8,29 @@ String httpOriginOf(const String &url) {
   return url.substring(0, pathStart);
 }
 
+String httpHostOf(const String &url) {
+  int start = 0;
+  int schemeEnd = url.indexOf("://");
+  if (schemeEnd != -1) start = schemeEnd + 3;
+
+  int slash = url.indexOf('/', start);
+  int query = url.indexOf('?', start);
+  int hostEnd = url.length();
+  if (slash != -1 && slash < hostEnd) hostEnd = slash;
+  if (query != -1 && query < hostEnd) hostEnd = query;
+
+  int at = url.indexOf('@', start);
+  if (at != -1 && at < hostEnd) start = at + 1;
+
+  int colon = url.indexOf(':', start);
+  if (colon != -1 && colon < hostEnd) hostEnd = colon;
+
+  if (start >= hostEnd) return String();
+  return url.substring(start, hostEnd);
+}
+
+bool dnsIpv4IsZeroAddress(uint8_t a, uint8_t b, uint8_t c, uint8_t d) { return a == 0 && b == 0 && c == 0 && d == 0; }
+
 String resolveRedirectLocation(const String &location, const String &origin) {
   if (location.startsWith("http://") || location.startsWith("https://")) return location;
   return origin + location;
