@@ -35,6 +35,27 @@ static uint8_t ReadSPIByteWhileClockHigh(void) {
   }
   return u8;
 }
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+static bool warm_enough;
+
+static int read_temperature() {
+  if (!digitalRead(pDevice->epd_busy_pin)) return -128;
+  digitalWrite(pDevice->epd_dc_pin, LOW);
+  digitalWrite(pDevice->epd_cs_pin, LOW);
+  pinMode(pDevice->epd_mosi_pin, OUTPUT);
+  WriteSPIByte(0x40);
+  digitalWrite(pDevice->epd_dc_pin, HIGH);
+  pinMode(pDevice->epd_mosi_pin, INPUT);
+  delay(20);
+  int degrees = (int8_t)ReadSPIByteWhileClockHigh();
+  ReadSPIByteWhileClockHigh();
+  digitalWrite(pDevice->epd_cs_pin, HIGH);
+  return degrees;
+}
+
+bool rapid_temperature_ok() { return warm_enough; }
+#endif
+
 /**
  * @brief Function to read the EPD revision to know what temperature profile to use
  * @param none
@@ -84,6 +105,21 @@ uint32_t get_panel_rev(void) {
     }
   }
   digitalWrite(pDevice->epd_cs_pin, 1);
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+  // Sample before SPI takes over the bidirectional data pin. Discard the first conversion after reset.
+  warm_enough = false;
+  if (!bSolomon && u32 == 0xffffff0c && digitalRead(pDevice->epd_busy_pin)) {
+    read_temperature();
+    delay(150);
+    int first = read_temperature();
+    warm_enough = first >= 20;
+    for (int i = 0; i < 2 && warm_enough; ++i) {
+      delay(100);
+      int t = read_temperature();
+      warm_enough = t >= 20 && abs(first - t) <= 1;
+    }
+  }
+#endif
   return u32;
 } /* get_panel_rev() */
 #endif // BB_EPAPER

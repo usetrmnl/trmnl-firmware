@@ -20,6 +20,9 @@
 #include "config.h"
 #include "displayed_image.h"
 #include "messages.h"
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+#include "rapid_refresh.h"
+#endif
 #ifdef PARALLEL_EPD
 FASTEPD bbep;
 #else
@@ -91,6 +94,9 @@ static void display_apply_light_sleep(uint8_t enabled) {
 }
 
 bool display_update_epaper(int refreshMode, bool wait, bool writePlane, uint8_t plane) {
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+  Rapid::invalidate();
+#endif
 #if defined(BOARD_SEEED_RETERMINAL_E1002) || defined(BOARD_SEEED_RETERMINAL_E1004) || defined(BOARD_TRMNL_GEN2)
     // Light sleep with the WiFi radio running is unsupported
   if (bLightSleepWanted && WiFi.getMode() != WIFI_MODE_NULL) {
@@ -291,6 +297,9 @@ void display_set_light_sleep(uint8_t enabled) {
 
 // Clear any ghosting on the X display by wiping it black/white many times
 void display_wipe(void) {
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+  Rapid::invalidate();
+#endif
 #ifdef BB_EPAPER
 
 #ifdef BOARD_TRMNL_4CLR
@@ -627,9 +636,21 @@ void display_show_image(uint8_t *image_buffer, int data_size, bool bWait, bool b
 #ifndef BOARD_TRMNL_FRAME
   iRefreshMode = choose_refresh_mode(iRefreshMode, &bWait);
 #endif // !BOARD_TRMNL_FRAME
+#if defined(BOARD_TRMNL) && defined(TRMNL_RAPID)
+  auto result = Rapid::Result::Skip;
+  if (iRefreshMode == REFRESH_PARTIAL && bWait && !bAlloc) result = Rapid::refresh(image_buffer, data_size);
+  if (result == Rapid::Result::Failed) {
+    DisplayedImage::fail();
+    iUpdateCount = 0;
+    return;
+  }
+  if (result == Rapid::Result::Skip && !refresh_epaper(iRefreshMode, bWait, bAlloc)) return;
+  if (bWait) Rapid::remember(image_buffer, data_size);
+#else
   if (!refresh_epaper(iRefreshMode, bWait, bAlloc)) {
     return;
   }
+#endif
 #else
 #ifdef BOARD_TRMNL_X // the other FastEPD boards pin a FastEPD without setPowerTimeout
   display_set_power_good_timeout_ms(apiDisplayResult.received ? apiDisplayResult.response.power_good_timeout : 0);
