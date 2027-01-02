@@ -117,6 +117,7 @@ static const menu_tutorial_t touchbar_ship_check = {
 };
 
 #define TOUCHBAR_SHIP_CHECK_HOLD_MS          2000
+#define TOUCHBAR_WEBHOOKS_HOLD_MS            2000
 #define TOUCHBAR_UNTOUCHED_TIMEOUT_MS        20000
 #define TOUCHBAR_LAST_TOUCH_START_TIMEOUT_MS 120000 // a bar stuck reading touched kept Xs awake for days
 
@@ -196,6 +197,17 @@ static void count_tap_and_recalibrate_if_too_many(void) {
   recorded_taps = 0;
 }
 
+// While awake, a touch is reported as it starts: whether this one goes on to be a hold
+static bool middle_stays_held(void) {
+  iqs323_task_set_streaming_mode(true);
+  const uint32_t start_ms = millis();
+  while (touchbar_menu_select_down()) {
+    if (millis() - start_ms >= TOUCHBAR_WEBHOOKS_HOLD_MS) return true;
+    delay(20);
+  }
+  return false;
+}
+
 // Single dispatch point for the resolved navigation intent. Returns false if the screen needs no
 // fetching: the menu closed, with the current image back up.
 static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved) {
@@ -221,6 +233,12 @@ static bool dispatch_touchbar_intent(const touchbar_resolution_t &resolved) {
     Log_info(resolved.held ? "Next button hold" : "Next button tapped");
     break;
   case touchbar_intent_t::MIDDLE:
+    if (menu_has_webhooks() && (resolved.held || middle_stays_held())) {
+      Log_info("Middle button hold - opening the webhooks");
+      if (!menu_open_webhooks(touchbar_menu_controls)) return false;
+      if (staying_awake) showWakeLogo(); // over the list
+      break;
+    }
     if (!resolved.held) {
       Log_info("Middle button tapped - opening the menu");
       if (!menu_open(touchbar_menu_controls)) {

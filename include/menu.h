@@ -80,6 +80,13 @@ struct menu_controls_t {
 // else restarts and does not return.
 bool menu_open(const menu_controls_t &controls);
 
+// Whether the portal has added any Home Assistant webhook
+bool menu_has_webhooks(void);
+
+// The shortcut: opens the webhook list alone, over the image. Returns like menu_open. Needs
+// menu_has_webhooks().
+bool menu_open_webhooks(const menu_controls_t &controls);
+
 // Whether the user finished the tutorial of `controls` (true without one)
 bool menu_tutorial_done(const menu_controls_t &controls);
 
